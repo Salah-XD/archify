@@ -1,6 +1,7 @@
 ---
-import { GITHUB_URL, WEBSTORE_URL, GLASSWATCH_URL, SITE_DESC } from '../consts';
+import { GITHUB_URL, WEBSTORE_URL, WEBSTORE_AVAILABLE, GLASSWATCH_URL, SITE_DESC } from '../consts';
 const published = WEBSTORE_URL !== '#';
+const storeLive = published && WEBSTORE_AVAILABLE;
 const year = new Date().getFullYear();
 
 const explore = [
@@ -13,7 +14,7 @@ const project = [
   { href: GITHUB_URL, label: 'GitHub', external: true },
   { href: '/privacy', label: 'Privacy', external: false },
   { href: '/changelog', label: 'Changelog', external: false },
-  ...(published ? [{ href: WEBSTORE_URL, label: 'Chrome Web Store', external: true }] : []),
+  ...(storeLive ? [{ href: WEBSTORE_URL, label: 'Chrome Web Store', external: true }] : []),
 ];
 ---
 <footer class="border-t border-line">

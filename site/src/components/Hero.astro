@@ -1,7 +1,8 @@
 ---
 import FlowSchematic from './FlowSchematic.svelte';
-import { GITHUB_URL, WEBSTORE_URL } from '../consts';
+import { GITHUB_URL, WEBSTORE_URL, WEBSTORE_AVAILABLE, INSTALL_URL } from '../consts';
 const published = WEBSTORE_URL !== '#';
+const storeLive = published && WEBSTORE_AVAILABLE;
 ---
 <section id="top" class="mx-auto grid max-w-5xl items-center gap-12 px-6 py-20 md:grid-cols-[1.05fr_1fr] md:py-28">
   <div>
@@ -15,10 +16,15 @@ const published = WEBSTORE_URL !== '#';
       and behavior behind any web page — directly in your browser. 100% local.
     </p>
     <div class="mt-8 flex flex-wrap items-center gap-3">
-      {published ? (
+      {storeLive ? (
         <a href={WEBSTORE_URL}
            class="border border-ink bg-ink px-5 py-2.5 text-[13px] font-semibold text-paper hover:bg-redline hover:border-redline">
           Add to Chrome
+        </a>
+      ) : published ? (
+        <a href={INSTALL_URL} target="_blank" rel="noopener noreferrer"
+           class="border border-ink bg-ink px-5 py-2.5 text-[13px] font-semibold text-paper hover:bg-redline hover:border-redline">
+          Install from source
         </a>
       ) : (
         <button type="button" data-waitlist-open
@@ -29,6 +35,13 @@ const published = WEBSTORE_URL !== '#';
       <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer"
          class="border border-ink px-5 py-2.5 text-[13px] font-semibold hover:bg-paper-2">View on GitHub</a>
     </div>
+    {published && !storeLive && (
+      <p class="mt-4 max-w-md border-l-2 border-redline pl-3 text-[11px] leading-relaxed text-muted">
+        Archify is temporarily unavailable on the Chrome Web Store while an updated
+        version is in review. It still works — install it from source in a minute
+        using the instructions in the repo.
+      </p>
+    )}
     <p class="mt-4 text-[11px] text-muted">Free · Open source · No account · Nothing leaves your browser</p>
     <a href="https://www.producthunt.com/products/archify?embed=true&utm_source=badge-top-post-badge&utm_medium=badge&utm_campaign=badge-archify"
        target="_blank" rel="noopener noreferrer"
