@@ -3,6 +3,16 @@
 All notable changes to Archify are documented here. Versions match the
 Chrome Web Store releases; the newest release is listed first.
 
+## 0.2.1 — 2026-08-20
+
+### Removed
+
+- The "scripting" permission. It was scaffolding left over from the initial project
+  setup and was never actually called — Archify injects its analysis script through
+  web-accessible resources, not the scripting API. The Chrome Web Store removed the
+  listing over the unused declaration; this release drops the permission. Archify now
+  requests only storage and site access. No functional change.
+
 ## 0.2.0 — 2026-07-03
 
 First Chrome Web Store release.
