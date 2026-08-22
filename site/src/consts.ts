@@ -6,12 +6,12 @@ export const WEBSTORE_URL = 'https://chromewebstore.google.com/detail/nhangkbdjn
  * Whether the Chrome Web Store listing is currently reachable.
  *
  * The listing was taken down on 2026-08-20 over an unused `scripting` permission
- * (fixed in extension 0.2.1) and stays down until Google finishes reviewing the
- * resubmission. While this is false the site sends people to the source install
- * instead of a dead store page. Flip it back to true the moment the listing is
- * live again — that is the only change needed.
+ * and reinstated on 2026-08-23 after the 0.2.1 resubmission was approved. Set this
+ * to false if a listing ever goes down again: the hero and navbar fall back to
+ * "Install from source", the hero explains why, and the footer drops its store
+ * link — instead of sending every visitor to a removed-item page.
  */
-export const WEBSTORE_AVAILABLE = false;
+export const WEBSTORE_AVAILABLE = true;
 
 /** The README's load-unpacked instructions. */
 export const INSTALL_URL = `${GITHUB_URL}#install`;

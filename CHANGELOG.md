@@ -3,7 +3,7 @@
 All notable changes to Archify are documented here. Versions match the
 Chrome Web Store releases; the newest release is listed first.
 
-## 0.2.1 — 2026-08-20
+## 0.2.1 — 2026-08-23
 
 ### Removed
 
