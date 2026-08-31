@@ -1,0 +1,21 @@
+npm install
+npm run build        # → .output/chrome-mv3/npm install
+npm run dev      # WXT dev server with HMR
+npm run build    # production build → .output/chrome-mv3/
+npm test         # Vitest unit suite
+npm run e2e      # Playwright (loads the built extension)cd site
+npm install
+npm run dev      # http://localhost:4321
+npm run build    # static → site/dist/
+npm test         # Playwright smoke
+archify/
+├─ src/
+│  ├─ engine/        pure, unit-tested detection (framework, library, hosting, tech-stack…)
+│  ├─ shared/        the nonce CustomEvent protocol + MAIN-world detection helpers
+│  ├─ content/       SignalStore, profile assembler, Shadow-DOM overlay
+│  ├─ ui/            overlay React components (the instrument panel)
+│  └─ entrypoints/   injected (MAIN world) · content (isolated) · popup · background
+├─ site/             the Astro marketing site + privacy policy
+├─ tests/            Vitest unit + Playwright e2e
+└─ wxt.config.ts
+
