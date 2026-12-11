@@ -2,12 +2,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { sampleStyles } from '../src/shared/sampleStyles';
 import { parseCssColor, toHex } from '../src/engine/color';
+import { inferColors } from '../src/engine/design';
 
 beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const zero = this.hasAttribute('data-zero');
     const sz = this.getAttribute('data-size');
-    const w = zero ? 0 : sz ? Number(sz) : 100, h = zero ? 0 : sz ? Number(sz) : 20;
+    const dw = this.getAttribute('data-w'), dh = this.getAttribute('data-h');
+    const w = zero ? 0 : dw ? Number(dw) : sz ? Number(sz) : 100;
+    const h = zero ? 0 : dh ? Number(dh) : sz ? Number(sz) : 20;
     return { x: 0, y: 0, top: 0, left: 0, right: w, bottom: h, width: w, height: h, toJSON() {} } as DOMRect;
   });
 });
@@ -73,5 +76,37 @@ describe('sampleStyles', () => {
     const r = sampleStyles(document, { cap: 10 });
     expect(r.capped).toBe(false);
     expect(r.samples.length).toBe(5);
+  });
+
+  // linear.app (captured 2026-12-12): html, body and two root wrappers all paint
+  // white at 1425×8817, but an inset #08090a frame (1409×8719) covers almost all
+  // of it — only a 64px announcement bar and 8px gutters of white are visible.
+  it('weights a background by the area its painted descendants leave exposed', () => {
+    const W = 'background-color: rgb(255, 255, 255)';
+    const root = document.documentElement, body = document.body;
+    root.setAttribute('style', W);
+    root.setAttribute('data-w', '1425'); root.setAttribute('data-h', '8817');
+    body.setAttribute('style', W);
+    body.setAttribute('data-w', '1425'); body.setAttribute('data-h', '8817');
+    body.innerHTML =
+      `<div data-w="1425" data-h="8817" style="${W}"><div data-w="1425" data-h="8817" style="${W}">` +
+      '<aside data-w="1425" data-h="64" style="color: rgb(40, 42, 48)">Introducing the new Linear</aside>' +
+      '<div class="frame" data-w="1409" data-h="8719" style="background-color: rgb(8, 9, 10); color: rgb(247, 248, 248)">' +
+      '<main data-w="1409" data-h="8123"><p data-w="600" data-h="40">Where your teams plan, build, and review software</p></main>' +
+      '<div data-w="200" data-h="40" style="background-color: rgba(255, 255, 255, 0.08)">x</div>' +
+      '</div></div></div>';
+    try {
+      const r = sampleStyles();
+      const white = r.samples.filter((s) => s.backgroundColor === 'rgb(255, 255, 255)').reduce((n, s) => n + s.area, 0);
+      const dark = r.samples.find((s) => s.backgroundColor === 'rgb(8, 9, 10)')!;
+      expect(white).toBeLessThan(dark.area * 0.1);
+      // a translucent child does not hide what is under it
+      expect(dark.area).toBe(Math.min(1409, innerWidth) * Math.min(8719, innerHeight * 3));
+      const { colors, mode } = inferColors(r);
+      expect(mode).toBe('dark');
+      expect(colors.find((c) => c.role === 'background')!.value).toBe('#08090a');
+    } finally {
+      for (const el of [root, body]) { el.removeAttribute('data-w'); el.removeAttribute('data-h'); el.removeAttribute('style'); }
+    }
   });
 });

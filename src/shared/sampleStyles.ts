@@ -1,4 +1,5 @@
 import type { StyleSample, StyleSampleResult } from '../engine/types';
+import { parseCssColor } from '../engine/color';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'META', 'LINK', 'TITLE']);
 const INTERACTIVE = 'button, a[href], input, select, textarea, summary, [role="button"]';
@@ -60,6 +61,36 @@ function collectVars(cs: CSSStyleDeclaration, el: HTMLElement | null, out: Recor
   }
 }
 
+/**
+ * A background only shows where its painted descendants don't cover it. Sites
+ * often paint html, body and a wrapper or two the same colour and then cover
+ * them with an inset surface of another (linear.app: four white wrappers under
+ * a #08090a frame), so raw box areas count the hidden colour once per wrapper.
+ * Each opaque background is subtracted from its painted ancestors, up to and
+ * including the nearest opaque one. Box areas are viewport-clipped sizes, not
+ * geometry, so this is an estimate; it is floored at 0.
+ */
+function exposeAreas(samples: StyleSample[], els: Element[]) {
+  const painted = new Map<Element, number>();
+  const opaque: boolean[] = [];
+  samples.forEach((s, i) => {
+    const c = parseCssColor(s.backgroundColor);
+    opaque[i] = !!c && c.a >= 1;
+    if (c && c.a > 0) painted.set(els[i], i);
+  });
+  const covered = samples.map(() => 0);
+  samples.forEach((s, i) => {
+    if (!opaque[i]) return;
+    for (let p = els[i].parentElement; p; p = p.parentElement) {
+      const j = painted.get(p);
+      if (j === undefined) continue;
+      covered[j] += s.area;
+      if (opaque[j]) break;
+    }
+  });
+  samples.forEach((s, i) => { if (covered[i]) s.area = Math.max(0, s.area - covered[i]); });
+}
+
 /** Samples computed styles from the live page for design-system inference. */
 export function sampleStyles(doc: Document = document, opts: { cap?: number } = {}): StyleSampleResult {
   const t0 = performance.now();
@@ -69,6 +100,7 @@ export function sampleStyles(doc: Document = document, opts: { cap?: number } = 
   const root = doc.documentElement;
   const body = doc.body;
   const samples: StyleSample[] = [];
+  const els: Element[] = []; // parallel to samples
   const customProps: Record<string, string> = {};
 
   if (root) collectVars(win.getComputedStyle(root), root, customProps);
@@ -79,6 +111,7 @@ export function sampleStyles(doc: Document = document, opts: { cap?: number } = 
     if (!el) continue;
     const r = el.getBoundingClientRect();
     samples.push(sampleOne(el, win.getComputedStyle(el), r.width || iw, r.height || ih, iw, ih));
+    els.push(el);
   }
 
   // Resumable pass 1: rects only (no style reads), partitioned into
@@ -125,7 +158,10 @@ export function sampleStyles(doc: Document = document, opts: { cap?: number } = 
     if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
     if (samples.length >= cap) { capped = true; break; } // a visible element we did not sample
     samples.push(sampleOne(el, cs, w, h, iw, ih));
+    els.push(el);
   }
+
+  exposeAreas(samples, els);
 
   return { samples, customProps, sampled: samples.length, capped, ms: Math.round((performance.now() - t0) * 10) / 10 };
 }
