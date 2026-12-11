@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Design fixture</title>
+  <style>
+    :root { --brand: #635bff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #ffffff; color: #0a0a0a; font-family: "Inter", sans-serif; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; border-bottom: 1px solid #e5e7eb; }
+    header h1 { margin: 0; font-size: 20px; }
+    main { padding: 32px; max-width: 960px; margin: 0 auto; }
+    p { font-size: 16px; line-height: 24px; margin: 0 0 16px; }
+    .actions { display: flex; gap: 12px; margin: 24px 0; }
+    button { background: var(--brand); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font: inherit; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .card { border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.05); padding: 16px; }
+    .card h2 { margin: 0 0 8px; font-size: 18px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Acme Payments</h1>
+    <nav>Docs · Pricing · Login</nav>
+  </header>
+  <main>
+    <p>Acme is the payments platform for the internet. Businesses of every size use our software to accept payments, send payouts, and manage their business online.</p>
+    <p>Millions of companies, from the world's largest enterprises to the most ambitious startups, rely on Acme to move money, reduce fraud, and grow revenue with a single integration.</p>
+    <p>Build the perfect checkout in minutes with prebuilt components, or design your own from the ground up with our flexible APIs and thorough documentation.</p>
+    <div class="actions">
+      <button>Start now</button>
+      <button>Contact sales</button>
+      <button>Read the docs</button>
+    </div>
+    <div class="cards">
+      <div class="card"><h2>Payments</h2><p>Accept cards, wallets and bank debits in over a hundred currencies.</p></div>
+      <div class="card"><h2>Billing</h2><p>Recurring revenue, invoices and usage-based pricing without the spreadsheets.</p></div>
+      <div class="card"><h2>Connect</h2><p>Route money between buyers, sellers and service providers on your platform.</p></div>
+    </div>
+  </main>
+</body>
+</html>
