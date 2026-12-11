@@ -3,6 +3,17 @@
 All notable changes to Archify are documented here. Versions match the
 Chrome Web Store releases; the newest release is listed first.
 
+## 0.2.2 — 2026-12-12
+
+### Changed
+
+- The hover inspector is much faster on large web apps. On a page with ~70,000
+  elements, frames while hovering dropped from ~21 ms to ~14 ms and visible
+  stutters fell about fourfold; resting the cursor on one element now costs
+  almost nothing. Thanks to Serhat for flagging it on Product Hunt.
+- The highlight box now snaps onto the inspected element instead of gliding,
+  like the browser's own DevTools highlight.
+
 ## 0.2.1 — 2026-08-23
 
 ### Removed
