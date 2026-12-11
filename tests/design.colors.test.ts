@@ -236,4 +236,46 @@ describe('inferColors', () => {
     ]));
     expect(by(colors, 'primary').value).toBe('#5e6ad2');
   });
+
+  // Near-black neutrals are ~0.03–0.04 apart in OKLab yet read as the same
+  // swatch (Task 7's fixture: #0a0a0a + #111111; linear.app: #08090a, #0f1011,
+  // #101112 surfaces). Light-side steps that size are real tokens (muted
+  // #f4f4f5 on white), and chromatic darks stay distinct.
+  it('merges near-black neutrals but keeps distinct darks and light muted surfaces', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 1e6 }),
+      sample({ color: '#0a0a0a', textLen: 3000 }),
+      sample({ color: '#111111', textLen: 1000 }),
+      sample({ backgroundColor: '#f4f4f5', area: 50000 }),
+      sample({ backgroundColor: '#061b31', area: 40000 }),
+      sample({ backgroundColor: '#0a2540', area: 30000 }),
+    ]));
+    const hexes = colors.map(c => c.value);
+    expect(by(colors, 'foreground').value).toBe('#0a0a0a');
+    expect(hexes).not.toContain('#111111');
+    expect(hexes).toContain('#f4f4f5');
+    expect(hexes).toContain('#061b31');
+    expect(hexes).toContain('#0a2540');
+  });
+
+  it('merges a dark surface ramp on a dark page (linear.app)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: 'rgb(8, 9, 10)', area: 6281800, color: 'rgb(247, 248, 248)', textLen: 900 }),
+      sample({ backgroundColor: 'rgb(16, 17, 18)', area: 786482 }),
+      sample({ backgroundColor: 'rgb(15, 16, 17)', area: 581171 }),
+      sample({ backgroundColor: 'rgb(28, 28, 31)', area: 300000 }),
+    ]));
+    const hexes = colors.map(c => c.value);
+    expect(by(colors, 'background').value).toBe('#08090a');
+    expect(hexes).not.toContain('#101112');
+    expect(hexes).not.toContain('#0f1011');
+    expect(hexes).toContain('#1c1c1f');
+  });
+
+  it('names a token after the closest site variable, not the first one in range', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: 'rgb(8, 9, 10)', area: 1e6, color: '#f7f8f8', textLen: 100 }),
+    ], { '--level-1': '#0f1011', '--bg-primary': '#08090a' }));
+    expect(by(colors, 'background').siteVar).toBe('--bg-primary');
+  });
 });

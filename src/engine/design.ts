@@ -4,6 +4,18 @@ import {
 } from './color';
 
 const MERGE = 0.02;
+/**
+ * Near-black neutrals ~0.03–0.04 apart in OKLab read as the same swatch
+ * (#0a0a0a / #111111); light-side steps that size are real tokens (muted
+ * #f4f4f5 on white), so only dark neutrals get the wider merge.
+ */
+const MERGE_DARK = 0.04;
+const NEUTRAL = 0.02;
+const DARK_L = 0.3;
+function mergeLimit(x: RGBA, y: RGBA): number {
+  const dark = Math.max(lightness(x), lightness(y)) < DARK_L && chroma(x) < NEUTRAL && chroma(y) < NEUTRAL;
+  return dark ? MERGE_DARK : MERGE;
+}
 const CHROMATIC = 0.06;
 const MAX_COLORS = 12;
 /** A text colour needs this share of the heaviest text colour's weight to be the foreground. */
@@ -35,7 +47,7 @@ function cluster(entries: Entry[], channel: Channel): Cluster[] {
   // single largest element that seeded it.
   const members = new Map<Cluster, Map<string, { rgba: RGBA; comp: RGBA; w: number }>>();
   for (const e of sorted) {
-    let cl = out.find(c => oklabDistance(c.comp, e.comp) <= MERGE);
+    let cl = out.find(c => oklabDistance(c.comp, e.comp) <= mergeLimit(c.comp, e.comp));
     if (!cl) {
       cl = { rgba: e.rgba, comp: e.comp, w: 0, iw: 0, lw: 0, hasInteractive: false, hasLink: false, channel, usage: 0 };
       out.push(cl);
@@ -69,7 +81,7 @@ function over(c: RGBA, base: RGBA): RGBA {
   };
 }
 
-const near = (a: RGBA, b: RGBA) => oklabDistance(a, b) <= MERGE;
+const near = (a: RGBA, b: RGBA) => oklabDistance(a, b) <= mergeLimit(a, b);
 const isChromatic = (c: RGBA) => chroma(c) >= CHROMATIC;
 
 export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode: 'light' | 'dark'; fromSiteVars: number } {
@@ -207,7 +219,10 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   let fromSiteVars = 0;
   const colors: ColorToken[] = roles.slice(0, MAX_COLORS).map(x => {
     const tok: ColorToken = { role: x.role, value: toHex(x.rgba), oklch: toOklchString(x.rgba), usage: x.usage };
-    const hit = vars.find(v => oklabDistance(v.c, x.rgba) <= MERGE);
+    const hit = vars
+      .map(v => ({ ...v, d: oklabDistance(v.c, x.rgba) }))
+      .filter(v => v.d <= mergeLimit(v.c, x.rgba))
+      .reduce<{ name: string; d: number } | undefined>((m, v) => (!m || v.d < m.d ? v : m), undefined);
     if (hit) { tok.siteVar = hit.name; fromSiteVars++; }
     return tok;
   });
