@@ -67,9 +67,11 @@ function collectVars(cs: CSSStyleDeclaration, el: HTMLElement | null, out: Recor
  * often paint html, body and a wrapper or two the same colour and then cover
  * them with an inset surface of another (linear.app: four white wrappers under
  * a #08090a frame), so raw box areas count the hidden colour once per wrapper.
- * Each opaque background is subtracted from its painted ancestors, up to and
- * including the nearest opaque one. Box areas are viewport-clipped sizes, not
- * geometry, so this is an estimate; it is floored at 0.
+ * Each opaque background's whole box is subtracted from the whole boxes of its
+ * painted ancestors, up to and including the nearest opaque one; the exposed
+ * remainder is then held to the ancestor's usual viewport cap. (Subtracting
+ * whole-page children from a capped area wipes out a long page's body:
+ * geospatialaeronautics.com.) Sizes, not geometry: an estimate, floored at 0.
  */
 function exposeAreas(samples: StyleSample[], els: Element[]) {
   const painted = new Map<Element, number>();
@@ -85,11 +87,11 @@ function exposeAreas(samples: StyleSample[], els: Element[]) {
     for (let p = els[i].parentElement; p; p = p.parentElement) {
       const j = painted.get(p);
       if (j === undefined) continue;
-      covered[j] += s.area;
+      covered[j] += s.width * s.height;
       if (opaque[j]) break;
     }
   });
-  samples.forEach((s, i) => { if (covered[i]) s.area = Math.max(0, s.area - covered[i]); });
+  samples.forEach((s, i) => { if (covered[i]) s.area = Math.min(s.area, Math.max(0, s.width * s.height - covered[i])); });
 }
 
 /** Samples computed styles from the live page for design-system inference. */

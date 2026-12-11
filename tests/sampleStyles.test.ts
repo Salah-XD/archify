@@ -100,7 +100,9 @@ describe('sampleStyles', () => {
       const r = sampleStyles();
       const white = r.samples.filter((s) => s.backgroundColor === 'rgb(255, 255, 255)').reduce((n, s) => n + s.area, 0);
       const dark = r.samples.find((s) => s.backgroundColor === 'rgb(8, 9, 10)')!;
-      expect(white).toBeLessThan(dark.area * 0.1);
+      // what's left is the frame's margin: 1425×8817 − 1409×8719 ≈ 279k px²
+      expect(white).toBe(1425 * 8817 - 1409 * 8719);
+      expect(white).toBeLessThan(dark.area * 0.15);
       // a translucent child does not hide what is under it
       expect(dark.area).toBe(Math.min(1409, innerWidth) * Math.min(8719, innerHeight * 3));
       const { colors, mode } = inferColors(r);
@@ -121,5 +123,31 @@ describe('sampleStyles', () => {
     expect(r.samples.find((s) => s.tag === 'a')!.nearViewport).toBe(true);
     expect(r.samples.find((s) => s.tag === 'button')!.nearViewport).toBe(false);
     expect(r.samples.find((s) => s.tag === 'body')!.nearViewport).toBe(true);
+  });
+
+  // geospatialaeronautics.com (captured 2026-12-12; source: body bg paper
+  // #f4f7fb). A 4941px page: paper body, two transparent sections, an ink
+  // section and ink footer near the bottom, white cards. Exposure must be
+  // measured on whole boxes; subtracting the children of the whole page from
+  // the body's 3-viewport-clipped area wiped the paper out and read it as dark.
+  it('measures exposure on whole boxes, so a long page keeps its background', () => {
+    const body = document.body;
+    body.setAttribute('style', 'background-color: rgb(244, 247, 251); color: rgb(7, 24, 39)');
+    body.setAttribute('data-w', '1024'); body.setAttribute('data-h', '4941');
+    const INK = 'background-color: rgb(7, 24, 39); color: rgb(255, 255, 255)';
+    body.innerHTML =
+      '<header data-w="1024" data-h="69" style="background-color: oklab(0.975 -0.0015 -0.006 / 0.95)">nav</header>' +
+      '<section data-w="1024" data-h="1169"><div data-w="500" data-h="400" style="background-color: rgb(255, 255, 255)">card</div>' +
+      '<div data-w="500" data-h="400" style="background-color: rgb(255, 255, 255)">card</div></section>' +
+      '<section data-w="1024" data-h="678"><p data-w="600" data-h="50">copy</p></section>' +
+      `<section data-w="1024" data-h="675" style="${INK}">dark band</section>` +
+      `<footer data-w="1024" data-h="478" style="${INK}">footer</footer>`;
+    try {
+      const { colors, mode } = inferColors(sampleStyles());
+      expect(mode).toBe('light');
+      expect(colors.find((c) => c.role === 'background')!.value).toBe('#f4f7fb');
+    } finally {
+      body.removeAttribute('data-w'); body.removeAttribute('data-h'); body.removeAttribute('style');
+    }
   });
 });
