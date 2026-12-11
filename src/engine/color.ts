@@ -147,16 +147,58 @@ function labToRgba(L: number, A: number, B: number, a: number): RGBA {
   const X = 0.3457 / 0.3585 * f(fx);
   const Y = L > 8 ? Math.pow(fy, 3) : L / k;
   const Z = (1 - 0.3457 - 0.3585) / 0.3585 * f(fz);
-  // Bradford D50 → D65
-  const x = 0.9554734527042182 * X - 0.023098536874261423 * Y + 0.0632593086610217 * Z;
-  const y = -0.028369706963208136 * X + 1.0099954580058226 * Y + 0.021041398966943008 * Z;
-  const z = 0.012314001688319899 * X - 0.020507696433477912 * Y + 1.3303659366080753 * Z;
+  return xyzD50ToRgba(X, Y, Z, a);
+}
+
+/** CIE XYZ (D65) → sRGB. */
+function xyzD65ToRgba(x: number, y: number, z: number, a: number): RGBA {
   return fromLinearRgb(
     3.2409699419045226 * x - 1.537383177570094 * y - 0.4986107602930034 * z,
     -0.9692436362808796 * x + 1.8759675015077202 * y + 0.04155505740717559 * z,
     0.05563007969699366 * x - 0.20397695888897652 * y + 1.0569715142428786 * z,
     a,
   );
+}
+
+/** CIE XYZ (D50) → sRGB, via Bradford D50 → D65 adaptation. */
+function xyzD50ToRgba(X: number, Y: number, Z: number, a: number): RGBA {
+  return xyzD65ToRgba(
+    0.9554734527042182 * X - 0.023098536874261423 * Y + 0.0632593086610217 * Z,
+    -0.028369706963208136 * X + 1.0099954580058226 * Y + 0.021041398966943008 * Z,
+    0.012314001688319899 * X - 0.020507696433477912 * Y + 1.3303659366080753 * Z,
+    a,
+  );
+}
+
+/**
+ * `color(<space> c1 c2 c3)` → sRGB. Chrome reports colours authored in a
+ * non-sRGB space (e.g. `color(display-p3 …)`) in that space, so they must be
+ * converted, not dropped. Out-of-gamut colours are clamped.
+ */
+function colorFnToRgba(space: string, c1: number, c2: number, c3: number, a: number): RGBA | null {
+  switch (space) {
+    case 'srgb':
+      return { r: clamp(c1, 0, 1) * 255, g: clamp(c2, 0, 1) * 255, b: clamp(c3, 0, 1) * 255, a };
+    case 'srgb-linear':
+      return fromLinearRgb(c1, c2, c3, a);
+    case 'display-p3': {
+      // Same transfer curve as sRGB; linear P3 → linear sRGB.
+      const r = toLinear(c1), g = toLinear(c2), b = toLinear(c3);
+      return fromLinearRgb(
+        1.2249401762805598 * r - 0.22494017628055996 * g,
+        -0.04205695470968816 * r + 1.0420569547096881 * g,
+        -0.019637554590334432 * r - 0.07863604555063188 * g + 1.0982736001409663 * b,
+        a,
+      );
+    }
+    case 'xyz':
+    case 'xyz-d65':
+      return xyzD65ToRgba(c1, c2, c3, a);
+    case 'xyz-d50':
+      return xyzD50ToRgba(c1, c2, c3, a);
+    default:
+      return null; // a98-rgb, prophoto-rgb, rec2020: not seen in computed styles yet
+  }
 }
 
 export function parseCssColor(input: string): RGBA | null {
@@ -194,15 +236,10 @@ export function parseCssColor(input: string): RGBA | null {
       return { r: clamp(r, 0, 255), g: clamp(g, 0, 255), b: clamp(b, 0, 255), a };
     }
     case 'color': {
-      if (args[0] !== 'srgb' || args.length !== 4) return null;
+      if (args.length !== 4) return null;
       const [r, g, b] = args.slice(1).map((t) => chan(t, 1));
       if (r === null || g === null || b === null) return null;
-      return {
-        r: clamp(r, 0, 1) * 255,
-        g: clamp(g, 0, 1) * 255,
-        b: clamp(b, 0, 1) * 255,
-        a,
-      };
+      return colorFnToRgba(args[0], r, g, b, a);
     }
     case 'oklch': {
       if (args.length !== 3) return null;
@@ -220,6 +257,15 @@ export function parseCssColor(input: string): RGBA | null {
       const B = chan(args[2], 0.4);
       if (L === null || A === null || B === null) return null;
       return oklabToRgba(L, A, B, a);
+    }
+    case 'lch': {
+      if (args.length !== 3) return null;
+      const L = chan(args[0], 100);
+      const C = chan(args[1], 150);
+      const H = hue(args[2]);
+      if (L === null || C === null || H === null) return null;
+      const rad = (H * Math.PI) / 180;
+      return labToRgba(L, C * Math.cos(rad), C * Math.sin(rad), a);
     }
     case 'lab': {
       if (args.length !== 3) return null;

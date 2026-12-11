@@ -29,6 +29,33 @@ describe('color', () => {
     expect(p('oklch(0.5 0.1 250 / 0.5)').a).toBe(0.5);
   });
 
+  // Reference values: Chrome's own conversion (canvas fillStyle → getImageData).
+  const close = (s: string, hex: string) => {
+    const c = p(s);
+    expect(c, s).toBeTruthy();
+    const ref = parseCssColor(hex)!;
+    for (const k of ['r', 'g', 'b'] as const) expect(Math.abs(c[k] - ref[k]), `${s} ${k}`).toBeLessThanOrEqual(1.5);
+  };
+
+  it('parses lch() as Chrome computes it (linear.app surfaces and text greys)', () => {
+    close('lch(10.149 0.689 272)', '#1b1c1d');
+    close('lch(61.803 1.2 272)', '#959597');
+    close('lch(90.451 1.2 272)', '#e3e4e6');
+    close('lch(100 0 272)', '#ffffff');
+    close('lch(52 60 290)', '#6e73de');
+    expect(p('lch(52 60 290 / 0.25)').a).toBe(0.25);
+  });
+
+  it('parses wide-gamut color() spaces (P3-authored colours compute to display-p3)', () => {
+    close('color(display-p3 0.368627 0.415686 0.823529)', '#5b6ad9');
+    close('color(display-p3 0.031 0.035 0.039)', '#08090a');
+    expect(p('color(display-p3 0.5 0.4 0.9 / 0.5)').a).toBe(0.5);
+    close('color(srgb-linear 0.2 0.5 0.8)', '#7cbce7');
+    close('color(xyz-d65 0.3 0.4 0.5)', '#5cb8b5');
+    close('color(xyz 0.3 0.4 0.5)', '#5cb8b5');
+    expect(parseCssColor('color(nonsense 0.1 0.2 0.3)')).toBeNull();
+  });
+
   it('handles hex alpha forms, percentages and none', () => {
     expect(toHex(p('#fff'))).toBe('#ffffff');
     expect(p('#0000').a).toBe(0);
