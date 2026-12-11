@@ -1,4 +1,4 @@
-import type { ColorToken, StyleSampleResult } from './types';
+import type { ColorToken, DesignSystem, FontToken, ShadowToken, SizeToken, StyleSample, StyleSampleResult } from './types';
 import {
   type RGBA, parseCssColor, toHex, toOklchString, oklabDistance, chroma, lightness, compositeOverWhite,
 } from './color';
@@ -174,4 +174,133 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   });
 
   return { colors, mode, fromSiteVars };
+}
+
+// ---- fonts, scales, aggregate ----
+
+const COVERAGE = 0.01;
+
+function weighted<K>(items: { key: K; w: number }[]): { key: K; w: number }[] {
+  const m = new Map<K, number>();
+  for (const i of items) m.set(i.key, (m.get(i.key) ?? 0) + i.w);
+  return [...m].map(([key, w]) => ({ key, w })).sort((a, b) => b.w - a.w);
+}
+
+export function inferFonts(s: StyleSample[]): FontToken[] {
+  const total = s.reduce((n, x) => n + x.textLen, 0);
+  if (total <= 0) return [];
+  const best = new Map<FontToken['role'], { family: string; stack: string; w: number }>();
+  const byStack = weighted(s.map(x => ({ key: x.fontFamily, w: x.textLen })));
+  for (const { key: stack, w } of byStack) {
+    if (w <= 0) continue;
+    const parts = stack.split(',').map(p => p.trim().replace(/^["']|["']$/g, ''));
+    const family = parts[0];
+    if (!family) continue;
+    const role: FontToken['role'] =
+      parts.some(p => p.toLowerCase() === 'monospace') || /mono|code|consolas|courier/i.test(family) ? 'mono'
+        : parts.some(p => p.toLowerCase() === 'serif') ? 'serif' : 'sans';
+    const cur = best.get(role);
+    if (!cur || w > cur.w) best.set(role, { family, stack, w });
+  }
+  return [...best].map(([role, f]) => ({ role, family: f.family, stack: f.stack, usage: f.w / total }))
+    .sort((a, b) => b.usage - a.usage).slice(0, 3);
+}
+
+export function inferTypeScale(s: StyleSample[]): SizeToken[] {
+  const total = s.reduce((n, x) => n + x.textLen, 0);
+  if (total <= 0) return [];
+  const sizes = weighted(s.map(x => ({ key: x.fontSize, w: x.textLen })))
+    .filter(x => x.w / total >= COVERAGE).slice(0, 8);
+  if (!sizes.length) return [];
+  const base = sizes[0].key;
+  const lineHeight = (px: number) => {
+    const lh = weighted(s.filter(x => x.fontSize === px && x.lineHeight != null).map(x => ({ key: x.lineHeight as number, w: x.textLen })));
+    return lh.length ? lh[0].key : undefined;
+  };
+  const asc = sizes.sort((a, b) => a.key - b.key);
+  const bi = asc.findIndex(x => x.key === base);
+  const down = ['sm', 'xs'], up = ['lg', 'xl'];
+  return asc.map((x, i) => {
+    let name = 'base';
+    if (i < bi) { const n = bi - i; name = n <= 2 ? down[n - 1] : `${n - 1}xs`; }
+    else if (i > bi) { const n = i - bi; name = n <= 2 ? up[n - 1] : `${n - 1}xl`; }
+    const tok: SizeToken = { name, px: x.key, usage: x.w / total };
+    const lh = lineHeight(x.key);
+    if (lh !== undefined) tok.lineHeight = lh;
+    return tok;
+  });
+}
+
+export function inferWeights(s: StyleSample[]): number[] {
+  const total = s.reduce((n, x) => n + x.textLen, 0);
+  if (total <= 0) return [];
+  return weighted(s.map(x => ({ key: x.fontWeight, w: x.textLen })))
+    .filter(x => x.w / total >= COVERAGE).slice(0, 5).map(x => x.key).sort((a, b) => a - b);
+}
+
+export function inferSpacing(s: StyleSample[]): { base: number; scale: number[] } {
+  const vals = s.flatMap(x => x.spacing).filter(v => v > 0);
+  if (!vals.length) return { base: 4, scale: [] };
+  const share = (d: number) => vals.filter(v => v % d === 0).length / vals.length;
+  let base = 4;
+  if (share(4) < 0.6) {
+    // A value divisible by 8 is divisible by 4, so an 8 base can never win where 4 fails.
+    const small = weighted(vals.filter(v => v <= 8).map(v => ({ key: v, w: 1 })))
+      .sort((a, b) => b.w - a.w || a.key - b.key);
+    base = Math.max(1, small.length ? small[0].key : 4);
+  }
+  const scale = [...new Set(vals.filter(v => v % base === 0).map(v => v / base))].sort((a, b) => a - b).slice(0, 12);
+  return { base, scale };
+}
+
+export function inferRadii(s: StyleSample[]): SizeToken[] {
+  const withRadius = s.filter(x => x.borderRadius > 0);
+  if (!withRadius.length) return [];
+  const total = withRadius.length;
+  const isFull = (x: StyleSample) => {
+    const m = Math.min(x.width, x.height);
+    return x.borderRadius >= 9999 || (m > 0 && x.borderRadius >= 0.5 * m);
+  };
+  const full = withRadius.filter(isFull);
+  const rest = weighted(withRadius.filter(x => !isFull(x)).map(x => ({ key: x.borderRadius, w: 1 })))
+    .slice(0, 3).sort((a, b) => a.key - b.key);
+  const names = ['sm', 'md', 'lg'];
+  const out: SizeToken[] = rest.map((x, i) => ({ name: names[i], px: x.key, usage: x.w / total }));
+  if (full.length) out.push({ name: 'full', px: Math.max(...full.map(x => x.borderRadius)), usage: full.length / total });
+  return out;
+}
+
+function firstBlur(shadow: string): number {
+  let depth = 0, end = shadow.length;
+  for (let i = 0; i < shadow.length; i++) {
+    const c = shadow[i];
+    if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (c === ',' && depth === 0) { end = i; break; }
+  }
+  const lengths = shadow.slice(0, end).replace(/[a-z-]+\([^)]*\)/gi, '').match(/-?\d*\.?\d+px|(?<![\w.])-?0(?![\w.])/g) ?? [];
+  return lengths.length >= 3 ? parseFloat(lengths[2]) : 0;
+}
+
+export function inferShadows(s: StyleSample[]): ShadowToken[] {
+  const shadowed = s.filter(x => x.boxShadow && x.boxShadow !== 'none');
+  if (!shadowed.length) return [];
+  const top = weighted(shadowed.map(x => ({ key: x.boxShadow as string, w: 1 }))).slice(0, 3)
+    .sort((a, b) => firstBlur(a.key) - firstBlur(b.key));
+  const names = ['sm', 'md', 'lg'];
+  return top.map((x, i) => ({ name: names[i], value: x.key, usage: x.w / shadowed.length }));
+}
+
+export function inferDesignSystem(r: StyleSampleResult): DesignSystem {
+  const { colors, mode, fromSiteVars } = inferColors(r);
+  return {
+    colors, mode,
+    fonts: inferFonts(r.samples),
+    typeScale: inferTypeScale(r.samples),
+    weights: inferWeights(r.samples),
+    spacing: inferSpacing(r.samples),
+    radii: inferRadii(r.samples),
+    shadows: inferShadows(r.samples),
+    meta: { sampled: r.sampled, capped: r.capped, fromSiteVars },
+  };
 }
