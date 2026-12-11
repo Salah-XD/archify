@@ -102,4 +102,48 @@ describe('inferColors', () => {
     expect(by(colors, 'accent').value).toBe('#ff5a5f');
     expect(by(colors, 'secondary').value).toBe('#00b894');
   });
+  it('composites translucent colors over the background instead of emitting them opaque', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 1e6, color: '#111111', textLen: 5000 }),
+      sample({ backgroundColor: 'rgba(0, 0, 0, 0.05)', area: 50000 }),
+    ]));
+    const muted = by(colors, 'muted');
+    expect(muted.value).not.toBe('#000000');
+    expect(muted.value).toBe('#f2f2f2');
+  });
+
+  it('composites a translucent border over a dark background', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#0b0b0f', area: 1e6, color: '#f5f5f5', textLen: 5000, borderColor: 'rgba(255, 255, 255, 0.1)', width: 100, height: 100 }),
+    ]));
+    const border = by(colors, 'border');
+    expect(border.value).not.toBe('#ffffff');
+    expect(border.value).toBe('#232327');
+  });
+
+  it('ignores zero-weight colors', () => {
+    const samples = [
+      sample({ backgroundColor: '#ffffff', area: 1e6, color: '#111111', textLen: 5000 }),
+      sample({ tag: 'a', color: '#635bff', textLen: 40 }),
+    ];
+    const junk: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const c = `rgb(${(i * 37) % 256}, ${(i * 91 + 40) % 256}, ${(i * 151 + 100) % 256})`;
+      junk.push(c);
+      samples.push(sample({ tag: 'a', color: c, textLen: 0 }));
+    }
+    const { colors } = inferColors(result(samples));
+    expect(colors.length).toBeLessThanOrEqual(6);
+    expect(colors.every(c => c.usage > 0 || ['background', 'foreground', 'primary', 'primary-foreground'].includes(c.role))).toBe(true);
+    expect(by(colors, 'primary').value).toBe('#635bff');
+  });
+
+  it('does not repeat a light chromatic primary as muted', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 1e6, color: '#111111', textLen: 5000 }),
+      sample({ tag: 'button', interactive: true, backgroundColor: '#fef9c3', color: '#111111', area: 4000, textLen: 6 }),
+    ]));
+    expect(by(colors, 'primary').value).toBe('#fef9c3');
+    expect(by(colors, 'muted')?.value).not.toBe('#fef9c3');
+  });
 });

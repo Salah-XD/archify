@@ -21,6 +21,7 @@ function parse(s: string | null): RGBA | null {
 }
 
 function cluster(entries: Entry[], channel: Channel): Cluster[] {
+  entries = entries.filter(e => e.w > 0);
   const total = entries.reduce((n, e) => n + e.w, 0);
   const sorted = [...entries].sort((a, b) => b.w - a.w);
   const out: Cluster[] = [];
@@ -38,23 +39,26 @@ function cluster(entries: Entry[], channel: Channel): Cluster[] {
   return out;
 }
 
+function over(c: RGBA, base: RGBA): RGBA {
+  const a = c.a;
+  return {
+    r: Math.round(c.r * a + base.r * (1 - a)),
+    g: Math.round(c.g * a + base.g * (1 - a)),
+    b: Math.round(c.b * a + base.b * (1 - a)),
+    a: 1,
+  };
+}
+
 const near = (a: RGBA, b: RGBA) => oklabDistance(a, b) <= MERGE;
 const isChromatic = (c: RGBA) => chroma(c) >= CHROMATIC;
 
 export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode: 'light' | 'dark'; fromSiteVars: number } {
-  const bgE: Entry[] = [], textE: Entry[] = [], borderE: Entry[] = [];
-  for (const s of r.samples) {
-    const link = s.tag === 'a';
-    const bg = parse(s.backgroundColor);
-    if (bg) bgE.push({ rgba: bg, comp: compositeOverWhite(bg), w: s.area, interactive: s.interactive, link });
-    const fg = parse(s.color);
-    if (fg) textE.push({ rgba: fg, comp: compositeOverWhite(fg), w: s.textLen, interactive: s.interactive, link });
-    const bd = parse(s.borderColor);
-    if (bd) borderE.push({ rgba: bd, comp: compositeOverWhite(bd), w: 2 * (s.width + s.height), interactive: s.interactive, link });
+  const parsed = r.samples.map(s => ({ s, link: s.tag === 'a', bg: parse(s.backgroundColor), fg: parse(s.color), bd: parse(s.borderColor) }));
+  const bgE: Entry[] = [];
+  for (const p of parsed) {
+    if (p.bg) bgE.push({ rgba: p.bg, comp: compositeOverWhite(p.bg), w: p.s.area, interactive: p.s.interactive, link: p.link });
   }
   const bgs = cluster(bgE, 'bg');
-  const texts = cluster(textE, 'text');
-  const borders = cluster(borderE, 'border');
 
   const WHITE: RGBA = { r: 255, g: 255, b: 255, a: 1 };
   const BLACK: RGBA = { r: 0, g: 0, b: 0, a: 1 };
@@ -67,15 +71,25 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
 
   // background
   const bgC = heaviest(bgs);
-  const background: Pick = bgC ? { rgba: bgC.rgba, usage: bgC.usage } : { rgba: WHITE, usage: 0 };
+  const background: Pick = bgC ? { rgba: bgC.comp, usage: bgC.usage } : { rgba: WHITE, usage: 0 };
   const bgComp = bgC ? bgC.comp : WHITE;
+  // Every other color is resolved against the page background so translucency is not lost.
+  for (const c of bgs) c.comp = over(c.rgba, bgComp);
+  const textE: Entry[] = [], borderE: Entry[] = [];
+  for (const p of parsed) {
+    const s = p.s;
+    if (p.fg) textE.push({ rgba: p.fg, comp: over(p.fg, bgComp), w: s.textLen, interactive: s.interactive, link: p.link });
+    if (p.bd) borderE.push({ rgba: p.bd, comp: over(p.bd, bgComp), w: 2 * (s.width + s.height), interactive: s.interactive, link: p.link });
+  }
+  const texts = cluster(textE, 'text');
+  const borders = cluster(borderE, 'border');
   const bgL = lightness(bgComp);
   const mode: 'light' | 'dark' = bgL < 0.5 ? 'dark' : 'light';
   add('background', background);
 
   // foreground
   const fgC = heaviest(texts);
-  const foreground: Pick = fgC ? { rgba: fgC.rgba, usage: fgC.usage } : { rgba: mode === 'dark' ? WHITE : BLACK, usage: 0 };
+  const foreground: Pick = fgC ? { rgba: fgC.comp, usage: fgC.usage } : { rgba: mode === 'dark' ? WHITE : BLACK, usage: 0 };
   add('foreground', foreground);
   const fgContrast = Math.abs(lightness(fgC ? fgC.comp : foreground.rgba) - bgL);
 
@@ -89,7 +103,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
     ?? best(all.filter(c => isChromatic(c.comp)), c => c.usage);
   let primary: Pick;
   if (primaryC) {
-    primary = { rgba: primaryC.rgba, usage: primaryC.usage };
+    primary = { rgba: primaryC.comp, usage: primaryC.usage };
   } else {
     const cands = [...bgs.filter(c => c.hasInteractive), ...texts.filter(c => c.hasInteractive)]
       .filter(c => !near(c.comp, bgComp));
@@ -97,52 +111,54 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
       if (!m) return c;
       return (mode === 'dark' ? lightness(c.comp) > lightness(m.comp) : lightness(c.comp) < lightness(m.comp)) ? c : m;
     }, undefined);
-    primary = pick ? { rgba: pick.rgba, usage: pick.usage } : { ...foreground };
+    primary = pick ? { rgba: pick.comp, usage: pick.usage } : { ...foreground };
   }
   add('primary', primary);
-  const primaryComp = compositeOverWhite(primary.rgba);
+  const primaryComp = primary.rgba;
 
   // primary-foreground
   const onPrimary: Entry[] = [];
   for (const s of r.samples) {
     const bg = parse(s.backgroundColor), fg = parse(s.color);
-    if (bg && fg && near(compositeOverWhite(bg), primaryComp)) {
-      onPrimary.push({ rgba: fg, comp: compositeOverWhite(fg), w: s.textLen, interactive: false, link: false });
+    if (bg && fg && near(over(bg, bgComp), primaryComp)) {
+      onPrimary.push({ rgba: fg, comp: over(fg, primaryComp), w: s.textLen, interactive: false, link: false });
     }
   }
   const pf = heaviest(cluster(onPrimary, 'text'));
-  if (pf) add('primary-foreground', { rgba: pf.rgba, usage: texts.find(t => near(t.comp, pf.comp))?.usage ?? 0 });
+  if (pf) add('primary-foreground', { rgba: pf.rgba, usage: texts.find(t => near(t.rgba, pf.rgba))?.usage ?? 0 });
   else {
     const pl = lightness(primaryComp);
     add('primary-foreground', { rgba: Math.abs(1 - pl) >= Math.abs(pl) ? WHITE : BLACK, usage: 0 });
   }
 
+  const taken = () => roles.map(x => x.rgba);
+  const free = (c: Cluster) => !taken().some(t => near(t, c.comp));
+
   // muted
-  const mutedC = heaviest(bgs.filter(c => !near(c.comp, bgComp) && Math.abs(lightness(c.comp) - bgL) <= 0.08));
-  if (mutedC) add('muted', { rgba: mutedC.rgba, usage: mutedC.usage });
+  const mutedC = heaviest(bgs.filter(c => free(c) && Math.abs(lightness(c.comp) - bgL) <= 0.08));
+  if (mutedC) add('muted', { rgba: mutedC.comp, usage: mutedC.usage });
 
   // muted-foreground
-  const mfC = heaviest(texts.filter(c => !near(c.comp, foreground.rgba) && Math.abs(lightness(c.comp) - bgL) < fgContrast));
-  if (mfC) add('muted-foreground', { rgba: mfC.rgba, usage: mfC.usage });
+  const mfC = heaviest(texts.filter(c => free(c) && Math.abs(lightness(c.comp) - bgL) < fgContrast));
+  if (mfC) add('muted-foreground', { rgba: mfC.comp, usage: mfC.usage });
 
   // border
-  const bdC = heaviest(borders);
-  if (bdC) add('border', { rgba: bdC.rgba, usage: bdC.usage });
+  const bdC = heaviest(borders.filter(free));
+  if (bdC) add('border', { rgba: bdC.comp, usage: bdC.usage });
 
   // accent, secondary, color-n
-  const taken = () => roles.map(x => compositeOverWhite(x.rgba));
   const ranked = byUsage(all);
   const nextChromatic = () =>
     ranked.find(c => isChromatic(c.comp) && !taken().some(t => near(t, c.comp)));
   for (const role of ['accent', 'secondary']) {
     const c = nextChromatic();
-    if (c) add(role, { rgba: c.rgba, usage: c.usage });
+    if (c) add(role, { rgba: c.comp, usage: c.usage });
   }
   let n = 1;
   for (const c of ranked) {
     if (roles.length >= MAX_COLORS) break;
     if (taken().some(t => near(t, c.comp))) continue;
-    add(`color-${n++}`, { rgba: c.rgba, usage: c.usage });
+    add(`color-${n++}`, { rgba: c.comp, usage: c.usage });
   }
 
   // site variables
