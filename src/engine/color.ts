@@ -55,6 +55,11 @@ export function chroma(c: RGBA): number {
   return Math.hypot(a, b);
 }
 
+/** WCAG relative luminance (0–1). */
+export function relativeLuminance(c: RGBA): number {
+  return 0.2126 * toLinear(c.r / 255) + 0.7152 * toLinear(c.g / 255) + 0.0722 * toLinear(c.b / 255);
+}
+
 export function lightness(c: RGBA): number {
   return toOklab(c).L;
 }

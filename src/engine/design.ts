@@ -1,6 +1,6 @@
 import type { ColorToken, DesignSystem, FontToken, ShadowToken, SizeToken, StyleSample, StyleSampleResult } from './types';
 import {
-  type RGBA, parseCssColor, toHex, toOklchString, oklabDistance, chroma, lightness, compositeOverWhite,
+  type RGBA, parseCssColor, toHex, toOklchString, oklabDistance, chroma, lightness, compositeOverWhite, relativeLuminance,
 } from './color';
 
 const MERGE = 0.02;
@@ -184,8 +184,9 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   const pf = heaviest(cluster(onPrimary, 'text'));
   if (pf) add('primary-foreground', { rgba: pf.rgba, usage: texts.find(t => near(t.rgba, pf.rgba))?.usage ?? 0 });
   else {
-    const pl = lightness(primaryComp);
-    add('primary-foreground', { rgba: Math.abs(1 - pl) >= Math.abs(pl) ? WHITE : BLACK, usage: 0 });
+    // No text measured on it (labels often sit in a child span): the higher WCAG contrast.
+    const y = relativeLuminance(primaryComp);
+    add('primary-foreground', { rgba: 1.05 / (y + 0.05) >= (y + 0.05) / 0.05 ? WHITE : BLACK, usage: 0 });
   }
 
   const taken = () => roles.map(x => x.rgba);

@@ -291,4 +291,16 @@ describe('inferColors', () => {
     ]));
     expect(by(colors, 'primary').value).toBe('#000000');
   });
+
+  // github.com (captured 2026-12-12): the green CTA's label lives in a child
+  // span, so no text is measured on it; white must still win on #08872b
+  // (WCAG 4.8:1 vs 4.4:1 for black), which a lightness midpoint got wrong.
+  it('primary-foreground falls back to the higher-contrast of white and black (github.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 2492048, color: '#000000', textLen: 2064 }),
+      sample({ tag: 'button', interactive: true, backgroundColor: 'rgb(8, 135, 43)', color: 'rgb(255, 255, 255)', width: 184, height: 43, area: 7912, textLen: 0 }),
+    ]));
+    expect(by(colors, 'primary').value).toBe('#08872b');
+    expect(by(colors, 'primary-foreground').value).toBe('#ffffff');
+  });
 });
