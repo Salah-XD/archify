@@ -317,6 +317,9 @@ describe('inferColors', () => {
       sample({ borderColor: 'rgb(229, 229, 230)', width: 112, height: 40 }),
     ]));
     expect(by(colors, 'muted').value).toBe('#1a1a1b');
-    expect(by(colors, 'border').value).toBe('#1c1d1e');
+    // #1c1d1e is the same token within merge distance: it reuses muted's exact
+    // value, so the palette and card don't show two near-identical greys.
+    expect(by(colors, 'border').value).toBe('#1a1a1b');
+    expect(by(colors, 'border').usage).toBeGreaterThan(0.9);
   });
 });

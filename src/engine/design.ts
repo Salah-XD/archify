@@ -203,7 +203,8 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   // border
   // May share a grey with muted (shadcn dark themes often do); an invisible border may not.
   const bdC = heaviest(borders.filter(c => !near(c.comp, bgComp)));
-  if (bdC) add('border', { rgba: bdC.comp, usage: bdC.usage });
+  // Within merge distance of a role already assigned it is the same token: reuse its exact value.
+  if (bdC) add('border', { rgba: taken().find(t => near(t, bdC.comp)) ?? bdC.comp, usage: bdC.usage });
 
   // accent, secondary, color-n
   const ranked = byUsage(all);
