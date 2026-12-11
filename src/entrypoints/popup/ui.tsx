@@ -4,14 +4,19 @@ import { isRestrictedUrl } from '../../shared/pageKind';
 
 /** Shared popup primitives — the draughtsman look used by PROFILE and DESIGN. */
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+/** `drawAt` (ms): draw the hairline in from the left after this delay (reveal motion). */
+export function Section({ title, children, drawAt }: { title: string; children: ReactNode; drawAt?: number }) {
+  const drawn = drawAt !== undefined;
   return (
     <div data-section={title}>
       {/* labeled-rule header: redline tick + ink title + hairline — clearly a section, not a row */}
       <div className="section-rule mb-1.5 flex items-center gap-2">
         <span className="h-1 w-1 shrink-0 bg-redline" />
         <span className="text-[9px] font-semibold tracking-[0.28em] text-ink">{title}</span>
-        <span className="section-hairline h-px flex-1 bg-line" />
+        <span
+          className={`section-hairline h-px flex-1 bg-line ${drawn ? 'arch-rule' : ''}`}
+          style={drawn ? { animationDelay: `${drawAt}ms` } : undefined}
+        />
       </div>
       <div className="pl-3">{children}</div>
     </div>

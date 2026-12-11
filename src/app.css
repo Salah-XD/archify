@@ -37,3 +37,116 @@
 ::-webkit-scrollbar-corner {
   background: var(--color-paper-2);
 }
+
+/* ---- Motion: the draughtsman's hand ------------------------------------
+   Motion reads as measuring / drafting — linear sweeps and ease-out draws,
+   never springs. Transform + opacity only (compositor-friendly). Every class
+   below is neutralised under prefers-reduced-motion at the end of the file. */
+
+@keyframes arch-sweep {            /* scan needle crossing the ruler */
+  from { transform: translateX(-2px); }
+  to   { transform: translateX(100%); }
+}
+@keyframes arch-scale-x {          /* a line / swatch drawn from the left */
+  from { transform: scaleX(0); }
+  to   { transform: none; }
+}
+@keyframes arch-fade-up {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes arch-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes arch-wipe-out {         /* confirmation panel retracts to the right */
+  from { transform: none; }
+  to   { transform: scaleX(0); }
+}
+
+/* Measuring state: a hairline ruler with minor/major ticks; a 2px redline
+   needle (with a faint trailing wash) sweeps left→right. */
+.arch-scan {
+  position: relative;
+  overflow: hidden;
+  background-image:
+    linear-gradient(var(--color-ink-2), var(--color-ink-2)),
+    repeating-linear-gradient(to right, var(--color-ink-2) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(to right, var(--color-muted) 0 1px, transparent 1px 8px);
+  background-repeat: no-repeat;
+  background-position: left bottom, left bottom, left bottom;
+  background-size: 100% 1px, 100% 11px, 100% 5px;
+}
+.arch-scan-needle {
+  position: absolute;
+  inset: 0;
+  animation: arch-sweep 900ms linear infinite;
+  will-change: transform;
+}
+.arch-scan-needle::before {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 2px;
+  background: var(--color-redline);
+}
+.arch-scan-needle::after {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0; left: -56px;
+  width: 56px;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--color-redline) 16%, transparent));
+}
+
+/* Reveal. Delays are set inline (style={{ animationDelay }}). */
+.arch-draw-x {
+  transform-origin: left center;
+  animation: arch-scale-x 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.arch-rule {
+  transform-origin: left center;
+  animation: arch-scale-x 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.arch-fade-up {
+  animation: arch-fade-up 200ms ease-out both;
+}
+.arch-fade {
+  animation: arch-fade 120ms ease-out both;
+}
+
+/* Copy feedback: a 1px redline that sweeps in under the copied value. */
+.arch-underline {
+  transform-origin: left center;
+  animation: arch-scale-x 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+/* Full-row confirmation panel: drawn in from the right edge, retracts the same way. */
+.arch-wipe-in {
+  transform-origin: right center;
+  animation: arch-scale-x 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.arch-wipe-out {
+  transform-origin: right center;
+  animation: arch-wipe-out 160ms ease-in both;
+}
+
+/* Swatch lift on hover (the reveal animation lives on the chip, not here, so
+   a filled animation never pins this element's transform). */
+.swatch {
+  transition: transform 120ms ease-out;
+}
+.swatch:hover,
+.swatch:focus-visible {
+  transform: translateY(-2px);
+}
+
+/* Sliding indicators: tab ink bar and the format control's ink block. */
+.arch-slide {
+  transition: transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -12,6 +12,20 @@ type Reply =
   | { status: 'unavailable' }
   | { status: 'reload'; tabId: number };
 
+const SHORT_ROLES: Record<string, string> = {
+  'primary-foreground': 'primary-fg',
+  'muted-foreground': 'muted-fg',
+};
+/** Display label for a color role where width is tight (the full role stays in the tooltip). */
+export function shortRole(role: string): string {
+  return SHORT_ROLES[role] ?? role;
+}
+
+/** Compact px figure for display: rem-derived values like 5.52727 read as 5.5. */
+export function fmtPx(n: number): string {
+  return String(Math.round(n * 10) / 10);
+}
+
 /** Map a content-script reply to a view state; processing failures are errors, never "reload". */
 export function toDesignState(
   r: Reply,

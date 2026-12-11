@@ -16,6 +16,8 @@ type State =
 
 type Target = { tabId: number; url: string | undefined };
 
+const TABS = ['profile', 'design'] as const;
+
 function hostOf(url: string | undefined): string {
   try { return url ? new URL(url).hostname : ''; } catch { return ''; }
 }
@@ -58,26 +60,34 @@ export function Popup() {
           <span className="text-[11px] font-semibold tracking-[0.28em]">ARCHIFY</span>
           <span className="ml-auto truncate text-[10px] text-muted">{host}</span>
         </div>
-        <div role="tablist" className="popup-tabs flex gap-1 px-3 pb-2">
-          {(['profile', 'design'] as const).map((t) => (
+        <div role="tablist" className="popup-tabs relative flex px-3">
+          {TABS.map((t) => (
             <button
               key={t}
               role="tab"
               aria-selected={tab === t}
               data-tab={t}
               onClick={() => selectTab(t)}
-              className={`popup-tab border px-2.5 py-0.5 text-[9px] tracking-[0.2em] ${
-                tab === t ? 'border-ink bg-ink text-paper' : 'border-line text-muted hover:border-ink/80 hover:text-ink'
+              className={`popup-tab w-[76px] pb-1.5 pt-1 text-[9px] tracking-[0.2em] transition-colors duration-150 ${
+                tab === t ? 'font-semibold text-ink' : 'text-muted hover:text-ink'
               }`}
             >
               {t.toUpperCase()}
             </button>
           ))}
+          {/* 2px ink bar riding the header rule; slides between tabs */}
+          {tab && (
+            <span
+              aria-hidden
+              className="popup-tab-ink arch-slide pointer-events-none absolute -bottom-px left-3 h-[2px] w-[76px] bg-ink"
+              style={{ transform: `translateX(${TABS.indexOf(tab) * 76}px)` }}
+            />
+          )}
         </div>
       </header>
 
       {tab === 'profile' && (
-        <>
+        <div className="arch-fade flex min-h-0 flex-1 flex-col">
           {/* Header and toggle stay pinned; the profile scrolls between them. */}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {state.status === 'loading' && <div className="px-3 py-4 text-[11px] text-muted">reading page…</div>}
@@ -89,12 +99,13 @@ export function Popup() {
           {/* Pinned: the share/export actions must never scroll below the fold. */}
           {state.status === 'ok' && <ShareRow profile={state.profile} />}
           {state.status === 'ok' && showNudge && <ReviewNudge onDone={() => setShowNudge(false)} />}
-        </>
+        </div>
       )}
 
-      {/* Mounted on first visit and kept (hidden) so the sample is requested once per popup lifetime. */}
+      {/* Mounted on first visit and kept (hidden) so the sample is requested once per popup lifetime.
+          display none → flex restarts .arch-fade, so each return cross-fades in. */}
       {designSeen && target !== undefined && (
-        <div className={`min-h-0 flex-1 flex-col ${tab === 'design' ? 'flex' : 'hidden'}`}>
+        <div className={`arch-fade min-h-0 flex-1 flex-col ${tab === 'design' ? 'flex' : 'hidden'}`}>
           {target === null ? <UnavailableNote /> : <DesignTab tabId={target.tabId} host={host} url={target.url} />}
         </div>
       )}
