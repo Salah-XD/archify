@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import type { DesignFormat } from '../engine/designExport';
 
 const KEY = 'archify:hoverEnabled';
 
@@ -39,4 +40,31 @@ export async function getSeenIntro(): Promise<boolean> {
 
 export async function setSeenIntro(): Promise<void> {
   await browser.storage.local.set({ [INTRO_KEY]: true });
+}
+
+const FORMAT_KEY = 'archify:designFormat';
+const FORMATS: DesignFormat[] = ['tailwind4', 'shadcn', 'tailwind3', 'css'];
+
+/** Last-used export format for the DESIGN tab (default Tailwind v4). */
+export async function getDesignFormat(): Promise<DesignFormat> {
+  const r = await browser.storage.local.get(FORMAT_KEY);
+  const v = r[FORMAT_KEY] as DesignFormat | undefined;
+  return v && FORMATS.includes(v) ? v : 'tailwind4';
+}
+
+export async function setDesignFormat(f: DesignFormat): Promise<void> {
+  await browser.storage.local.set({ [FORMAT_KEY]: f });
+}
+
+const TAB_KEY = 'archify:popupTab';
+export type PopupTab = 'profile' | 'design';
+
+/** Which popup tab was last open — session-scoped, so a fresh browser start lands on PROFILE. */
+export async function getPopupTab(): Promise<PopupTab> {
+  const r = await browser.storage.session.get(TAB_KEY);
+  return r[TAB_KEY] === 'design' ? 'design' : 'profile';
+}
+
+export async function setPopupTab(t: PopupTab): Promise<void> {
+  await browser.storage.session.set({ [TAB_KEY]: t });
 }

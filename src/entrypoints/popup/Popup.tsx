@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { PageProfile, TechDetection, ApiSurface } from '../../engine/types';
-import { getHoverEnabled, setHoverEnabled } from '../../shared/settings';
+import { getHoverEnabled, setHoverEnabled, getPopupTab, setPopupTab, type PopupTab } from '../../shared/settings';
 import { recordProfileView, dismissReviewNudge } from '../../shared/reviewNudge';
 import { REVIEW_URL } from '../../shared/links';
 import { inventoryMarkdown, drawShareCard, exportCard } from './share';
-import { isRestrictedUrl } from '../../shared/pageKind';
+import { Section, Empty, ReloadPrompt, UnavailableNote, resolveTargetTab, askTab } from './ui';
+import { DesignTab } from './DesignTab';
 
 type State =
   | { status: 'loading' }
@@ -13,57 +14,91 @@ type State =
   | { status: 'unavailable' }            // restricted page — chrome://, web store, etc.
   | { status: 'reload'; tabId: number }; // normal page, but the content script isn't running
 
+type Target = { tabId: number; url: string | undefined };
+
+function hostOf(url: string | undefined): string {
+  try { return url ? new URL(url).hostname : ''; } catch { return ''; }
+}
+
 export function Popup() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [showNudge, setShowNudge] = useState(false);
+  const [target, setTarget] = useState<Target | null | undefined>(undefined); // undefined = resolving
+  const [tab, setTab] = useState<PopupTab | null>(null);                      // null = restoring
+  const [designSeen, setDesignSeen] = useState(false);
 
+  useEffect(() => { resolveTargetTab().then(setTarget); }, []);
+  useEffect(() => { getPopupTab().then(setTab).catch(() => setTab('profile')); }, []);
+
+  const selectTab = (t: PopupTab) => { setTab(t); void setPopupTab(t); };
+  useEffect(() => { if (tab === 'design') setDesignSeen(true); }, [tab]);
+
+  // PROFILE loads the first time it is shown (so a popup restored onto DESIGN
+  // doesn't count a profile view the user never saw).
+  const wantProfile = tab === 'profile';
   useEffect(() => {
-    (async () => {
-      const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.id) return setState({ status: 'unavailable' });
-      const restricted = isRestrictedUrl(tab.url);
-      try {
-        const profile = (await browser.tabs.sendMessage(tab.id, { type: 'archify:getProfile' })) as PageProfile | undefined;
-        if (profile) {
-          // A real profile rendered = a successful use; count it toward the
-          // one-time review ask. A storage failure only delays the ask.
-          recordProfileView().then(setShowNudge).catch(() => {});
-          return setState({ status: 'ok', profile });
-        }
-        setState(restricted ? { status: 'unavailable' } : { status: 'reload', tabId: tab.id });
-      } catch {
-        // sendMessage threw → no content script listening. On a normal page that
-        // means it loaded before Archify was installed/enabled — a reload fixes it.
-        setState(restricted ? { status: 'unavailable' } : { status: 'reload', tabId: tab.id });
-      }
-    })();
-  }, []);
+    if (!wantProfile || target === undefined || state.status !== 'loading') return;
+    if (target === null) return setState({ status: 'unavailable' });
+    askTab<PageProfile>(target.tabId, target.url, 'archify:getProfile').then((r) => {
+      if (r.status !== 'ok') return setState(r);
+      // A real profile rendered = a successful use; count it toward the
+      // one-time review ask. A storage failure only delays the ask.
+      recordProfileView().then(setShowNudge).catch(() => {});
+      setState({ status: 'ok', profile: r.data });
+    });
+  }, [wantProfile, target, state.status]);
+
+  const host = (target && hostOf(target.url)) || (state.status === 'ok' ? state.profile.host : '');
 
   return (
     <div className="flex max-h-[560px] w-80 flex-col bg-paper font-mono text-ink">
-      <header className="flex shrink-0 items-center gap-2 border-b border-ink/80 px-3 py-2.5">
-        <span className="h-1.5 w-1.5 bg-redline" />
-        <span className="text-[11px] font-semibold tracking-[0.28em]">ARCHIFY</span>
-        <span className="ml-auto truncate text-[10px] text-muted">
-          {state.status === 'ok' ? state.profile.host : ''}
-        </span>
+      <header className="shrink-0 border-b border-ink/80">
+        <div className="flex items-center gap-2 px-3 pb-1.5 pt-2.5">
+          <span className="h-1.5 w-1.5 bg-redline" />
+          <span className="text-[11px] font-semibold tracking-[0.28em]">ARCHIFY</span>
+          <span className="ml-auto truncate text-[10px] text-muted">{host}</span>
+        </div>
+        <div role="tablist" className="popup-tabs flex gap-1 px-3 pb-2">
+          {(['profile', 'design'] as const).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              data-tab={t}
+              onClick={() => selectTab(t)}
+              className={`popup-tab border px-2.5 py-0.5 text-[9px] tracking-[0.2em] ${
+                tab === t ? 'border-ink bg-ink text-paper' : 'border-line text-muted hover:border-ink/80 hover:text-ink'
+              }`}
+            >
+              {t.toUpperCase()}
+            </button>
+          ))}
+        </div>
       </header>
 
-      {/* Header and toggle stay pinned; the profile scrolls between them. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {state.status === 'loading' && <div className="px-3 py-4 text-[11px] text-muted">reading page…</div>}
-        {state.status === 'unavailable' && (
-          <div className="px-3 py-4 text-[11px] leading-relaxed text-muted">
-            Archify can't inspect this page. Chrome blocks extensions on browser pages (<span className="text-ink-2">chrome://</span>) and the Web Store — open any normal website to use it.
+      {tab === 'profile' && (
+        <>
+          {/* Header and toggle stay pinned; the profile scrolls between them. */}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {state.status === 'loading' && <div className="px-3 py-4 text-[11px] text-muted">reading page…</div>}
+            {state.status === 'unavailable' && <UnavailableNote />}
+            {state.status === 'reload' && <ReloadPrompt tabId={state.tabId} />}
+            {state.status === 'ok' && <Profile profile={state.profile} />}
           </div>
-        )}
-        {state.status === 'reload' && <ReloadPrompt tabId={state.tabId} />}
-        {state.status === 'ok' && <Profile profile={state.profile} />}
-      </div>
 
-      {/* Pinned: the share/export actions must never scroll below the fold. */}
-      {state.status === 'ok' && <ShareRow profile={state.profile} />}
-      {state.status === 'ok' && showNudge && <ReviewNudge onDone={() => setShowNudge(false)} />}
+          {/* Pinned: the share/export actions must never scroll below the fold. */}
+          {state.status === 'ok' && <ShareRow profile={state.profile} />}
+          {state.status === 'ok' && showNudge && <ReviewNudge onDone={() => setShowNudge(false)} />}
+        </>
+      )}
+
+      {/* Mounted on first visit and kept (hidden) so the sample is requested once per popup lifetime. */}
+      {designSeen && target !== undefined && (
+        <div className={`min-h-0 flex-1 flex-col ${tab === 'design' ? 'flex' : 'hidden'}`}>
+          {target === null ? <UnavailableNote /> : <DesignTab tabId={target.tabId} host={host} url={target.url} />}
+        </div>
+      )}
+
       <HoverToggle />
     </div>
   );
@@ -167,22 +202,6 @@ function Profile({ profile }: { profile: PageProfile }) {
   );
 }
 
-function ReloadPrompt({ tabId }: { tabId: number }) {
-  return (
-    <div className="px-3 py-4 text-[11px] leading-relaxed text-muted">
-      <p className="mb-3">
-        This page was open before Archify was ready. <span className="text-ink">Reload it</span> to inspect the page.
-      </p>
-      <button
-        onClick={() => { void browser.tabs.reload(tabId); window.close(); }}
-        className="border border-ink bg-ink px-3 py-1.5 text-[10px] font-semibold tracking-wide text-paper hover:border-redline hover:bg-redline"
-      >
-        ↻ Reload &amp; analyze
-      </button>
-    </div>
-  );
-}
-
 function ApiList({ apis }: { apis: ApiSurface[] }) {
   if (apis.length === 0) return <Empty>no API traffic observed yet</Empty>;
   return (
@@ -267,19 +286,6 @@ function ShareRow({ profile }: { profile: PageProfile }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: import('react').ReactNode }) {
-  return (
-    <div>
-      {/* labeled-rule header: redline tick + ink title + hairline — clearly a section, not a row */}
-      <div className="mb-1.5 flex items-center gap-2">
-        <span className="h-1 w-1 shrink-0 bg-redline" />
-        <span className="text-[9px] font-semibold tracking-[0.28em] text-ink">{title}</span>
-        <span className="h-px flex-1 bg-line" />
-      </div>
-      <div className="pl-3">{children}</div>
-    </div>
-  );
-}
 function HostRow({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="flex justify-between">
@@ -287,9 +293,6 @@ function HostRow({ label, value }: { label: string; value: string | null }) {
       <span className={value ? 'text-ink' : 'text-muted/60'}>{value ?? '—'}</span>
     </div>
   );
-}
-function Empty({ children }: { children: import('react').ReactNode }) {
-  return <div className="text-[10px] text-muted/70">{children}</div>;
 }
 function groupByCategory(stack: TechDetection[]): [string, TechDetection[]][] {
   const map = new Map<string, TechDetection[]>();
