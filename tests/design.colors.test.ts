@@ -360,4 +360,20 @@ describe('inferColors', () => {
     ], { '--space-scale': '4 8 12', '--shadow-offset': '4 8 12' }));
     expect(by(colors, 'foreground').siteVar).toBeUndefined();
   });
+
+  // shineup.digital: --primary, --ring and --signal all hold 13 102 99, and
+  // --foreground / --card-foreground both 16 38 36. On an exact tie the
+  // variable named after the role is the one a developer would look for.
+  it('on a tie, names a token after the variable matching its role', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: 'rgb(244, 247, 245)', area: 1e6, color: 'rgb(16, 38, 36)', textLen: 3000 }),
+      sample({ tag: 'button', interactive: true, backgroundColor: 'rgb(13, 102, 99)', color: '#ffffff', area: 4000, textLen: 8, height: 40 }),
+    ], {
+      '--card-foreground': '16 38 36', '--foreground': '16 38 36',
+      '--ring': '13 102 99', '--signal': '13 102 99', '--primary': '13 102 99', '--color-background': '#f4f7f5',
+    }));
+    expect(by(colors, 'foreground').siteVar).toBe('--foreground');
+    expect(by(colors, 'primary').siteVar).toBe('--primary');
+    expect(by(colors, 'background').siteVar).toBe('--color-background');
+  });
 });

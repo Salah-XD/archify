@@ -244,6 +244,8 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
     const hit = vars
       .map(v => ({ ...v, d: oklabDistance(v.c, x.rgba) }))
       .filter(v => v.d <= mergeLimit(v.c, x.rgba))
+      // nearest wins; on an exact tie, the variable named after the role (--primary, --color-primary)
+      .map(v => ({ ...v, d: v.d + (new RegExp(`^--(color-)?${x.role}$`).test(v.name) ? 0 : 1e-9) }))
       .reduce<{ name: string; d: number } | undefined>((m, v) => (!m || v.d < m.d ? v : m), undefined);
     if (hit) { tok.siteVar = hit.name; fromSiteVars++; }
     return tok;
