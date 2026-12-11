@@ -87,6 +87,19 @@ function over(c: RGBA, base: RGBA): RGBA {
   };
 }
 
+/**
+ * A site variable's colour. Besides CSS colours, accepts bare channel triplets:
+ * Tailwind's rgb(var(--x) / <alpha-value>) pattern (`13 102 99`) and classic
+ * shadcn HSL (`222.2 47.4% 11.2%`).
+ */
+const NOT_COLOR_VAR = /space|spacing|size|gap|offset|width|height|radius|shadow|blur|duration|delay|index|leading|tracking|font|weight|scale|opacity|ratio|columns|rows/i;
+function parseVar(name: string, v: string): RGBA | null {
+  const t = v.trim();
+  const m = NOT_COLOR_VAR.test(name) ? null : /^(-?[\d.]+(?:deg)?)[\s,]+([\d.]+%?)[\s,]+([\d.]+%?)(\s*\/\s*[\d.]+%?)?$/.exec(t);
+  const c = m ? parseCssColor(m[2].endsWith('%') ? `hsl(${t})` : `rgb(${t})`) : parseCssColor(t);
+  return c && c.a > 0 ? c : null;
+}
+
 const near = (a: RGBA, b: RGBA) => oklabDistance(a, b) <= mergeLimit(a, b);
 const isChromatic = (c: RGBA) => chroma(c) >= CHROMATIC;
 
@@ -145,7 +158,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   // Chromatic colours on the page that the site's own variables call brand/primary/accent.
   const brandVars = Object.entries(r.customProps)
     .filter(([name]) => BRAND_VAR.test(name.replace(/^--/, '')))
-    .map(([, v]) => parse(v))
+    .map(([name, v]) => parseVar(name, v))
     .filter((c): c is RGBA => !!c)
     .map(c => over(c, bgComp))
     .filter(isChromatic);
@@ -223,8 +236,8 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
 
   // site variables
   const vars = Object.entries(r.customProps)
-    .map(([name, v]) => ({ name, c: parseCssColor(v) }))
-    .filter((x): x is { name: string; c: RGBA } => !!x.c && x.c.a > 0);
+    .map(([name, v]) => ({ name, c: parseVar(name, v) }))
+    .filter((x): x is { name: string; c: RGBA } => !!x.c);
   let fromSiteVars = 0;
   const colors: ColorToken[] = roles.slice(0, MAX_COLORS).map(x => {
     const tok: ColorToken = { role: x.role, value: toHex(x.rgba), oklch: toOklchString(x.rgba), usage: x.usage };

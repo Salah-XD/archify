@@ -224,8 +224,8 @@ export function parseCssColor(input: string): RGBA | null {
     alphaTok = toks[slash + 1];
     args = toks.slice(0, slash);
     if (alphaTok === undefined) return null;
-  } else if ((fn === 'rgb' || fn === 'rgba') && toks.length === 4) {
-    // legacy comma syntax: rgba(r, g, b, a)
+  } else if ((fn === 'rgb' || fn === 'rgba' || fn === 'hsl' || fn === 'hsla') && toks.length === 4) {
+    // legacy comma syntax: rgba(r, g, b, a) / hsla(h, s, l, a)
     alphaTok = toks[3];
     args = toks.slice(0, 3);
   }
@@ -245,6 +245,18 @@ export function parseCssColor(input: string): RGBA | null {
       const [r, g, b] = args.slice(1).map((t) => chan(t, 1));
       if (r === null || g === null || b === null) return null;
       return colorFnToRgba(args[0], r, g, b, a);
+    }
+    case 'hsl':
+    case 'hsla': {
+      if (args.length !== 3) return null;
+      const H = hue(args[0]);
+      const S = chan(args[1], 100);
+      const L = chan(args[2], 100);
+      if (H === null || S === null || L === null) return null;
+      const sat = clamp(S, 0, 100) / 100, lit = clamp(L, 0, 100) / 100;
+      const k = (n: number) => (n + H / 30) % 12;
+      const f = (n: number) => lit - sat * Math.min(lit, 1 - lit) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+      return { r: f(0) * 255, g: f(8) * 255, b: f(4) * 255, a };
     }
     case 'oklch': {
       if (args.length !== 3) return null;

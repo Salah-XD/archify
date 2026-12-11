@@ -56,6 +56,13 @@ describe('color', () => {
     expect(parseCssColor('color(nonsense 0.1 0.2 0.3)')).toBeNull();
   });
 
+  it('parses hsl()', () => {
+    expect(toHex(p('hsl(0 100% 50%)'))).toBe('#ff0000');
+    expect(toHex(p('hsl(222.2, 47.4%, 11.2%)'))).toBe('#0f172a');
+    expect(toHex(p('hsla(120deg 100% 25% / 0.5)'))).toBe('#008000');
+    expect(p('hsla(120, 100%, 25%, 0.5)').a).toBe(0.5);
+  });
+
   it('handles hex alpha forms, percentages and none', () => {
     expect(toHex(p('#fff'))).toBe('#ffffff');
     expect(p('#0000').a).toBe(0);

@@ -337,4 +337,27 @@ describe('inferColors', () => {
     expect(by(colors, 'foreground').value).toBe('#071827');
     expect(by(colors, 'muted-foreground').value).toBe('#7c838b');
   });
+
+  // shineup.digital (source app/globals.css): Tailwind's rgb(var(--x) / <alpha>)
+  // pattern stores bare channels (--primary: 13 102 99); classic shadcn themes
+  // store bare HSL (--primary: 222.2 47.4% 11.2%). Both are site tokens.
+  it('matches site variables stored as bare RGB or HSL channels', () => {
+    const { colors, fromSiteVars } = inferColors(result([
+      sample({ backgroundColor: 'rgb(244, 247, 245)', area: 1e6, color: 'rgb(16, 38, 36)', textLen: 3000 }),
+      sample({ tag: 'button', interactive: true, backgroundColor: 'rgb(13, 102, 99)', color: '#ffffff', area: 4000, textLen: 8, height: 40 }),
+      sample({ tag: 'button', interactive: true, backgroundColor: 'rgb(15, 23, 42)', color: '#ffffff', area: 100, textLen: 2, height: 40 }),
+    ], { '--background': '244 247 245', '--foreground': '16 38 36', '--primary': '13 102 99', '--ring': '222.2 47.4% 11.2%' }));
+    expect(by(colors, 'background').siteVar).toBe('--background');
+    expect(by(colors, 'foreground').siteVar).toBe('--foreground');
+    expect(by(colors, 'primary').siteVar).toBe('--primary');
+    expect(colors.find(c => c.value === '#0f172a')?.siteVar).toBe('--ring');
+    expect(fromSiteVars).toBeGreaterThanOrEqual(4);
+  });
+
+  it('does not read non-colour number triplets as colours', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 1e6, color: 'rgb(4, 8, 12)', textLen: 3000 }),
+    ], { '--space-scale': '4 8 12', '--shadow-offset': '4 8 12' }));
+    expect(by(colors, 'foreground').siteVar).toBeUndefined();
+  });
 });
