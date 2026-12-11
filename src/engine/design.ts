@@ -19,7 +19,7 @@ function mergeLimit(x: RGBA, y: RGBA): number {
 const CHROMATIC = 0.06;
 const MAX_COLORS = 12;
 /** A text colour needs this share of the heaviest text colour's weight to be the foreground. */
-const FG_SHARE = 0.25;
+const FG_SHARE = 0.15;
 /** Taller clickable boxes are cards/tiles, not buttons: their paint is not a CTA colour. */
 const BUTTON_MAX_H = 96;
 /**

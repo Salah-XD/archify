@@ -322,4 +322,19 @@ describe('inferColors', () => {
     expect(by(colors, 'border').value).toBe('#1a1a1b');
     expect(by(colors, 'border').usage).toBeGreaterThan(0.9);
   });
+
+  // geospatialaeronautics.com (captured 2026-12-12; source tokens: --color-ink
+  // #071827 is the body colour, --color-slate #7c838b the body-copy grey).
+  // The ink carries 428 chars against the grey's 2162 (~20%).
+  it('foreground is the ink at a fifth of the grey copy (geospatialaeronautics.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: 'rgb(244, 247, 251)', area: 2.7e6 }),
+      sample({ color: 'rgb(124, 131, 139)', textLen: 2162 }),
+      sample({ color: 'rgb(7, 24, 39)', textLen: 428 }),
+      sample({ color: 'rgb(183, 196, 214)', textLen: 360 }),
+      sample({ color: 'rgb(201, 214, 230)', textLen: 279 }),
+    ]));
+    expect(by(colors, 'foreground').value).toBe('#071827');
+    expect(by(colors, 'muted-foreground').value).toBe('#7c838b');
+  });
 });
