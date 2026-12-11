@@ -125,6 +125,57 @@ describe('exportDesign', () => {
   });
 });
 
+/** Remove only the comment markers of the "uncomment to adopt" blocks. */
+const uncomment = (s: string) =>
+  s.replace(/\/\*\s*Site (?:type scale|spacing) — uncomment to adopt:[^\n]*\n/g, '').replace(/^\s*\*\/\s*$/gm, '');
+
+describe('uncomment-to-adopt rhythm blocks', () => {
+  const wellFormed = (css: string, open: string) => {
+    const body = stripComments(css);
+    expect(body.split('{').length).toBe(body.split('}').length);
+    const lines = body.split('\n').filter((l) => l.trim());
+    expect(lines[0]).toBe(open);
+    for (const l of lines.slice(1, -1)) expect(l).toMatch(/^\s*--[a-z0-9-]+:\s*[^;]+;$/);
+  };
+
+  it('tailwind4 block works once uncommented', () => {
+    const out = exportDesign(fixture(), 'tailwind4', 'stripe.com');
+    expect(out).toContain('/* Site type scale — uncomment to adopt:');
+    const un = uncomment(out);
+    expect(un).toContain('--text-base: 16px;');
+    expect(un).toContain('--text-base--line-height: 24px;');
+    expect(un).toContain('--spacing: 4px;');
+    wellFormed(un, '@theme {');
+  });
+
+  it('css block works once uncommented', () => {
+    const out = exportDesign(fixture(), 'css', 'stripe.com');
+    const un = uncomment(out);
+    expect(un).toContain('--text-base:');
+    wellFormed(un, ':root {');
+  });
+
+  it('shadcn block is a commented @theme', () => {
+    const out = exportDesign(fixture(), 'shadcn', 'stripe.com');
+    expect(stripComments(out)).not.toMatch(/@theme|--text-|--spacing/);
+    const un = uncomment(out);
+    expect(un).toMatch(/@theme \{[\s\S]*--text-base: 16px;[\s\S]*--spacing: 4px;[\s\S]*\}/);
+  });
+
+  it('tailwind3 block works once uncommented', () => {
+    const out = exportDesign(fixture(), 'tailwind3', 'stripe.com');
+    const m = { exports: {} as any };
+    new Function('module', uncomment(out))(m);
+    expect(m.exports.theme.extend.fontSize.base).toEqual(['16px', { lineHeight: '24px' }]);
+    expect(m.exports.theme.extend.spacing['2']).toBe('8px');
+  });
+
+  it('empty design emits no adopt block', () => {
+    const ds = inferDesignSystem({ samples: [], customProps: {}, sampled: 0, capped: false, ms: 0 });
+    for (const f of FORMATS) expect(exportDesign(ds, f, 'empty.com')).not.toContain('uncomment to adopt');
+  });
+});
+
 describe('pasteTarget', () => {
   it('maps formats to files', () => {
     expect(pasteTarget('tailwind4')).toBe('globals.css');

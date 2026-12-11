@@ -30,21 +30,36 @@ const radiusPx = (n: number) => (n >= 9999 ? '9999px' : px(n));
 const header = (ds: DesignSystem, host: string) =>
   `/* Design tokens inferred from ${commentSafe(host)} by Archify — sampled from ${ds.meta.sampled} elements, not the site's source. */`;
 
-function rhythm(ds: DesignSystem): string {
-  const lines: string[] = ['/* Rhythm (reference only — not applied):'];
-  if (ds.typeScale.length) {
-    lines.push('   Type scale:');
-    for (const t of ds.typeScale) {
-      lines.push(`     ${commentSafe(t.name)}: ${px(t.px)}${t.lineHeight != null ? ` / line-height ${px(t.lineHeight)}` : ''}`);
-    }
+const hasType = (ds: DesignSystem) => ds.typeScale.length > 0;
+const hasSpacing = (ds: DesignSystem) => ds.spacing.base > 0 && ds.spacing.scale.length > 0;
+
+/** Valid custom-property declarations for the site's type scale. */
+function typeDecls(ds: DesignSystem): string[] {
+  const d: string[] = [];
+  for (const t of ds.typeScale) {
+    const n = ident(t.name);
+    d.push(`--text-${n}: ${px(t.px)};`);
+    if (t.lineHeight != null) d.push(`--text-${n}--line-height: ${px(t.lineHeight)};`);
   }
-  if (ds.spacing.base > 0) {
-    const steps = ds.spacing.scale.map((m) => px(m * ds.spacing.base)).join(', ');
-    lines.push(`   Spacing: base ${px(ds.spacing.base)}${steps ? `; steps ${steps}` : ''}`);
-  }
-  if (ds.weights.length) lines.push(`   Font weights: ${ds.weights.join(', ')}`);
-  lines.push('*/');
-  return lines.join('\n');
+  return d;
+}
+
+const spacingDecls = (ds: DesignSystem): string[] => (hasSpacing(ds) ? [`--spacing: ${px(ds.spacing.base)};`] : []);
+
+/** A fully commented-out block: remove the /* and *\/ markers and the contents are live code. */
+function commented(heading: string, lines: string[], indent = ''): string {
+  return [`${indent}/* ${heading}`, ...lines.map((l) => `${indent}${l}`), `${indent}*/`].join('\n');
+}
+
+const TYPE_HEADING = 'Site type scale — uncomment to adopt:';
+const SPACING_HEADING = 'Site spacing — uncomment to adopt:';
+
+/** Commented blocks for CSS-variable formats (placed inside the open block). */
+function cssRhythm(ds: DesignSystem, indent: string): string[] {
+  const out: string[] = [];
+  if (hasType(ds)) out.push(commented(TYPE_HEADING, typeDecls(ds), indent));
+  if (hasSpacing(ds)) out.push(commented(SPACING_HEADING, spacingDecls(ds), indent));
+  return out;
 }
 
 // ---------- font stacks ----------
@@ -82,8 +97,8 @@ function tokenDecls(ds: DesignSystem): string[] {
   return d;
 }
 
-function block(selector: string, decls: string[]): string {
-  return [`${selector} {`, ...decls.map((x) => `  ${x}`), '}'].join('\n');
+function block(selector: string, decls: string[], raw: string[] = []): string {
+  return [`${selector} {`, ...decls.map((x) => `  ${x}`), ...raw.map((r) => r.replace(/^/gm, '  ')), '}'].join('\n');
 }
 
 // ---------- shadcn ----------
@@ -168,6 +183,11 @@ function exportShadcn(ds: DesignSystem): string {
   if (ds.mode === 'dark') {
     parts.push('/* Dark theme captured — applied to both :root and .dark */', block('.dark', decls));
   }
+  const lines = [...(hasType(ds) ? typeDecls(ds) : []), ...spacingDecls(ds)];
+  if (lines.length) {
+    const heading = hasType(ds) ? TYPE_HEADING : SPACING_HEADING;
+    parts.push(commented(heading, ['@theme {', ...lines.map((l) => `  ${l}`), '}']));
+  }
   return parts.join('\n\n');
 }
 
@@ -184,6 +204,18 @@ function exportTailwind3(ds: DesignSystem): string {
   for (const s of ds.shadows) boxShadow[ident(s.name)] = cssValue(s.value);
   const obj = (o: Record<string, unknown>) =>
     JSON.stringify(o, null, 2).replace(/^/gm, '      ').trimStart();
+  const extra: string[] = [];
+  if (hasType(ds)) {
+    const fs = ds.typeScale.map((t) => {
+      const v = t.lineHeight != null ? `[${JSON.stringify(px(t.px))}, { lineHeight: ${JSON.stringify(px(t.lineHeight))} }]` : JSON.stringify(px(t.px));
+      return `  ${JSON.stringify(ident(t.name))}: ${v},`;
+    });
+    extra.push(commented(TYPE_HEADING, ['fontSize: {', ...fs, '},'], '      '));
+  }
+  if (hasSpacing(ds)) {
+    const sp = ds.spacing.scale.map((m) => `  ${JSON.stringify(String(m))}: ${JSON.stringify(px(m * ds.spacing.base))},`);
+    extra.push(commented(SPACING_HEADING, ['spacing: {', ...sp, '},'], '      '));
+  }
   return [
     'module.exports = {',
     '  theme: {',
@@ -192,6 +224,7 @@ function exportTailwind3(ds: DesignSystem): string {
     `      fontFamily: ${obj(fontFamily)},`,
     `      borderRadius: ${obj(borderRadius)},`,
     `      boxShadow: ${obj(boxShadow)},`,
+    ...extra,
     '    },',
     '  },',
     '};',
@@ -203,10 +236,10 @@ function exportTailwind3(ds: DesignSystem): string {
 export function exportDesign(ds: DesignSystem, format: DesignFormat, host: string): string {
   let body: string;
   switch (format) {
-    case 'tailwind4': body = block('@theme', tokenDecls(ds)); break;
+    case 'tailwind4': body = block('@theme', tokenDecls(ds), cssRhythm(ds, '')); break;
     case 'shadcn': body = exportShadcn(ds); break;
     case 'tailwind3': body = exportTailwind3(ds); break;
-    default: body = block(':root', tokenDecls(ds));
+    default: body = block(':root', tokenDecls(ds), cssRhythm(ds, ''));
   }
-  return `${header(ds, host)}\n${body}\n\n${rhythm(ds)}\n`;
+  return `${header(ds, host)}\n${body}\n`;
 }
