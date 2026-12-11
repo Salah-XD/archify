@@ -149,3 +149,47 @@ describe('inferDesignSystem', () => {
     expect(ds.meta).toEqual({ sampled: 0, capped: false, fromSiteVars: 0 });
   });
 });
+
+// linear.app at 1280px (captured 2026-12-12): rem-scaled and zoomed UI yields
+// fractional computed px — radius 5.52727 / 18.4242, type 11.0545 / 11.9758 /
+// 13.8182, spacing 5.52727 / 7.3697 / 1.84242 — which leaked into the exports.
+describe('fractional px from scaled UI (linear.app)', () => {
+  const LINEAR_SPACING: [number, number][] = [
+    [5.52727, 115], [32, 105], [7.3697, 70], [4, 50], [12, 48], [8, 32], [30, 32], [6, 27], [16, 22], [10, 20],
+    [1.84242, 20], [9.21212, 20], [20, 16], [3.68485, 16], [11.0545, 14], [24, 11], [1, 10], [128, 10], [2.76364, 10],
+    [28, 8], [80, 8], [64, 5], [96, 5], [18.4242, 5], [18, 4],
+  ];
+
+  it('rounds type sizes and line heights to 0.5px, merging what rounds together', () => {
+    const s = [
+      sample({ fontSize: 13, textLen: 540 }), sample({ fontSize: 11.9758, lineHeight: 14.7394, textLen: 240 }),
+      sample({ fontSize: 12, textLen: 50 }), sample({ fontSize: 11.0545, textLen: 220 }),
+      sample({ fontSize: 13.8182, lineHeight: 16.5818, textLen: 50 }), sample({ fontSize: 15, textLen: 220 }),
+    ];
+    const t = inferTypeScale(s);
+    expect(t.map(x => x.px)).toEqual([11, 12, 13, 14, 15]);
+    expect(t.find(x => x.px === 12)!.lineHeight).toBe(14.5);
+    expect(t.find(x => x.px === 12)!.usage).toBeCloseTo(290 / 1320, 5);
+  });
+
+  it('rounds radii to 0.5px', () => {
+    const s = [...Array(21).fill(5.52727), ...Array(12).fill(8), ...Array(9).fill(18.4242)]
+      .map(r => sample({ borderRadius: r, width: 1000, height: 1000 }));
+    // stripe.com's pill radius
+    s.push(sample({ borderRadius: 429.7749938964844, width: 800, height: 60 }));
+    expect(inferRadii(s).map(r => r.px)).toEqual([5.5, 8, 18.5, 430]);
+  });
+
+  it('derives an integer spacing base from authored (integer) px', () => {
+    const vals = LINEAR_SPACING.flatMap(([v, n]) => Array(n).fill(v));
+    const { base, scale } = inferSpacing([sample({ spacing: vals })]);
+    expect(base).toBe(4);
+    expect(scale).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 16, 20, 24, 32]);
+  });
+
+  it('spacing base is an integer even when nothing is authored in whole px', () => {
+    const { base, scale } = inferSpacing([sample({ spacing: [5.52727, 5.52727, 11.0545, 16.5818] })]);
+    expect(Number.isInteger(base)).toBe(true);
+    expect(scale.every(Number.isInteger)).toBe(true);
+  });
+});

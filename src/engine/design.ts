@@ -260,7 +260,14 @@ export function inferFonts(s: StyleSample[]): FontToken[] {
     .sort((a, b) => b.usage - a.usage).slice(0, 3);
 }
 
+/**
+ * Computed px are often fractional (rem/em scaling, zoomed mockups: 5.52727,
+ * 11.9758); tokens are snapped to the nearest 0.5px so exports stay clean.
+ */
+const half = (v: number) => Math.round(v * 2) / 2;
+
 export function inferTypeScale(s: StyleSample[]): SizeToken[] {
+  s = s.map(x => ({ ...x, fontSize: half(x.fontSize), lineHeight: x.lineHeight == null ? null : half(x.lineHeight) }));
   const total = s.reduce((n, x) => n + x.textLen, 0);
   if (total <= 0) return [];
   const sizes = weighted(s.map(x => ({ key: x.fontSize, w: x.textLen })))
@@ -293,8 +300,12 @@ export function inferWeights(s: StyleSample[]): number[] {
 }
 
 export function inferSpacing(s: StyleSample[]): { base: number; scale: number[] } {
-  const vals = s.flatMap(x => x.spacing).filter(v => v > 0);
-  if (!vals.length) return { base: 4, scale: [] };
+  const raw = s.flatMap(x => x.spacing).filter(v => v > 0);
+  if (!raw.length) return { base: 4, scale: [] };
+  // The grid is read from authored whole-px values; fractional ones come from
+  // rem/em scaling or zoomed mockups. If nothing is whole, round everything.
+  const whole = raw.filter(v => Math.abs(v - Math.round(v)) < 0.01).map(Math.round);
+  const vals = whole.length ? whole : raw.map(v => Math.max(1, Math.round(v)));
   const share = (d: number) => vals.filter(v => v % d === 0).length / vals.length;
   let base = 4;
   if (share(4) < 0.6) {
@@ -308,7 +319,7 @@ export function inferSpacing(s: StyleSample[]): { base: number; scale: number[] 
 }
 
 export function inferRadii(s: StyleSample[]): SizeToken[] {
-  const withRadius = s.filter(x => x.borderRadius > 0);
+  const withRadius = s.map(x => ({ ...x, borderRadius: half(x.borderRadius) })).filter(x => x.borderRadius > 0);
   if (!withRadius.length) return [];
   const total = withRadius.length;
   const isFull = (x: StyleSample) => {
