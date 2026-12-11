@@ -175,3 +175,25 @@ export interface InteractionFlow {
    *  full-page navigation (reload / redirect) — the UI labels it as such. */
   carried?: boolean;
 }
+
+// ---------- Design system extraction ----------
+
+export interface StyleSample {
+  tag: string; area: number; textLen: number; interactive: boolean;
+  width: number; height: number;
+  color: string; backgroundColor: string; borderColor: string | null;
+  fontFamily: string; fontSize: number; fontWeight: number; lineHeight: number | null;
+  borderRadius: number; boxShadow: string | null;
+  spacing: number[]; // non-zero px: padding ×4, margin top/bottom, row/column gap
+}
+export interface StyleSampleResult { samples: StyleSample[]; customProps: Record<string, string>; sampled: number; capped: boolean; ms: number; }
+export interface ColorToken { role: string; value: string; oklch: string; usage: number; siteVar?: string; }
+export interface FontToken { role: 'sans' | 'serif' | 'mono'; family: string; stack: string; usage: number; }
+export interface SizeToken { name: string; px: number; usage: number; lineHeight?: number; }
+export interface ShadowToken { name: string; value: string; usage: number; }
+export interface DesignSystem {
+  colors: ColorToken[]; fonts: FontToken[]; typeScale: SizeToken[]; weights: number[];
+  spacing: { base: number; scale: number[] }; radii: SizeToken[]; shadows: ShadowToken[];
+  mode: 'light' | 'dark';
+  meta: { sampled: number; capped: boolean; fromSiteVars: number };
+}
