@@ -3,13 +3,10 @@ import type { DesignSystem, StyleSampleResult } from '../../engine/types';
 import { inferDesignSystem } from '../../engine/design';
 import { exportDesign, pasteTarget, type DesignFormat } from '../../engine/designExport';
 import { getDesignFormat, setDesignFormat } from '../../shared/settings';
+import { toDesignState, type DesignState } from './designState';
 import { Section, Empty, ReloadPrompt, UnavailableNote, askTab } from './ui';
 
-type State =
-  | { status: 'loading' }
-  | { status: 'ok'; ds: DesignSystem }
-  | { status: 'unavailable' }
-  | { status: 'reload'; tabId: number };
+type State = DesignState;
 
 const FORMATS: { id: DesignFormat; label: string }[] = [
   { id: 'tailwind4', label: 'v4' },
@@ -28,9 +25,7 @@ export function DesignTab({ tabId, host, url }: { tabId: number; host: string; u
     getDesignFormat().then((f) => { if (live) setFormat(f); }).catch(() => {});
     askTab<StyleSampleResult>(tabId, url, 'archify:getDesign').then((r) => {
       if (!live) return;
-      if (r.status !== 'ok') return setState(r);
-      try { setState({ status: 'ok', ds: inferDesignSystem(r.data) }); }
-      catch { setState({ status: 'reload', tabId }); }
+      setState(toDesignState(r, inferDesignSystem));
     });
     return () => { live = false; };
   }, [tabId, url]);
@@ -40,6 +35,9 @@ export function DesignTab({ tabId, host, url }: { tabId: number; host: string; u
       <div className="min-h-0 flex-1 overflow-y-auto">
         {state.status === 'loading' && <div className="px-3 py-4 text-[11px] text-muted">sampling styles…</div>}
         {state.status === 'unavailable' && <UnavailableNote />}
+        {state.status === 'error' && (
+          <div className="px-3 py-4 text-[11px] leading-relaxed text-muted">Couldn't read this page's styles.</div>
+        )}
         {state.status === 'reload' && <ReloadPrompt tabId={state.tabId} />}
         {state.status === 'ok' && <DesignBody ds={state.ds} />}
       </div>

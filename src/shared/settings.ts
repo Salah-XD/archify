@@ -59,7 +59,7 @@ export async function setDesignFormat(f: DesignFormat): Promise<void> {
 const TAB_KEY = 'archify:popupTab';
 export type PopupTab = 'profile' | 'design';
 
-/** Which popup tab was last open — session-scoped, so a fresh browser start lands on PROFILE. */
+/** Which popup tab was last open - session-scoped, so a fresh browser start lands on PROFILE. */
 export async function getPopupTab(): Promise<PopupTab> {
   const r = await browser.storage.session.get(TAB_KEY);
   return r[TAB_KEY] === 'design' ? 'design' : 'profile';
