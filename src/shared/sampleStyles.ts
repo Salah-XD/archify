@@ -15,8 +15,13 @@ function sampleOne(el: Element, cs: CSSStyleDeclaration, w: number, h: number, i
   }
   const lh = cs.lineHeight;
   const shadow = cs.boxShadow;
+  // Chromium keeps `50%` radii as "50%": resolve against the box so avatars read as r = size/2.
+  const rad = cs.borderTopLeftRadius;
+  const borderRadius = rad.endsWith('%') ? (px(rad) / 100) * Math.min(w, h) : px(rad);
   const spacing: number[] = [];
+  // Percentage gaps (they resolve against the container, not us) are dropped.
   for (const v of [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft, cs.marginTop, cs.marginBottom, cs.rowGap, cs.columnGap]) {
+    if (v.endsWith('%')) continue;
     const n = px(v);
     if (n > 0) spacing.push(n);
   }
@@ -34,7 +39,7 @@ function sampleOne(el: Element, cs: CSSStyleDeclaration, w: number, h: number, i
     fontSize: px(cs.fontSize),
     fontWeight: parseInt(cs.fontWeight, 10) || 400,
     lineHeight: !lh || lh === 'normal' ? null : px(lh),
-    borderRadius: px(cs.borderTopLeftRadius),
+    borderRadius,
     boxShadow: !shadow || shadow === 'none' ? null : shadow,
     spacing,
   };
@@ -76,40 +81,50 @@ export function sampleStyles(doc: Document = document, opts: { cap?: number } = 
     samples.push(sampleOne(el, win.getComputedStyle(el), r.width || iw, r.height || ih, iw, ih));
   }
 
-  // Pass 1: rects only (no style reads) so layout is flushed once. Partition
-  // into near-viewport and the rest, both in document order. Trade-off: because
-  // we stop early, a late-in-document element that is near the viewport (e.g.
+  // Resumable pass 1: rects only (no style reads), partitioned into
+  // near-viewport and the rest, both in document order. Pass 2 pulls candidates
+  // on demand and asks the scanner for more only when it runs dry, so hidden
+  // (visibility/opacity/display) elements can't starve the sample, while a huge
+  // page still avoids measuring every element. Trade-off: because scanning stops
+  // early, a late-in-document element that is near the viewport (e.g. a
   // position:fixed footer) can be missed on a page larger than the cap.
   const host = doc.getElementById('archify-overlay-host');
   const near: Element[] = [], rest: Element[] = [];
   const nearR: number[] = [], restR: number[] = [];
-  if (body) {
-    const all = body.getElementsByTagName('*');
-    const limit = ih * 2;
-    for (let i = 0; i < all.length; i++) {
-      const el = all[i];
+  let nearPos = 0, restPos = 0;
+  const all = body ? body.getElementsByTagName('*') : null;
+  let scanIdx = 0;
+  const limit = ih * 2;
+  const chunk = Math.max(20, Math.ceil(cap * 0.2));
+  const scan = (want: number) => {
+    if (!all) return;
+    let got = 0;
+    while (scanIdx < all.length && got < want) {
+      const el = all[scanIdx++];
       if (SKIP_TAGS.has(el.tagName)) continue;
       if ((el as SVGElement).ownerSVGElement) continue; // inside an <svg>
       if (host && (el === host || host.contains(el))) continue;
       const r = el.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) continue;
+      got++;
       if (r.bottom >= 0 && r.top <= limit) { near.push(el); nearR.push(r.width, r.height); }
       else { rest.push(el); restR.push(r.width, r.height); }
-      // Enough candidates to fill the cap (plus one to prove "capped"): stop
-      // measuring. On a 72k-element page this skips ~90% of the rect reads.
-      if (near.length + rest.length > cap) break;
     }
-  }
+  };
+  scan(cap + chunk);
 
-  // Pass 2: computed styles for the chosen elements only.
+  // Pass 2: computed styles, only for candidates actually considered.
   let capped = false;
-  outer: for (const [list, dims] of [[near, nearR], [rest, restR]] as const) {
-    for (let i = 0; i < list.length; i++) {
-      const cs = win.getComputedStyle(list[i]);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
-      if (samples.length >= cap) { capped = true; break outer; }
-      samples.push(sampleOne(list[i], cs, dims[i * 2], dims[i * 2 + 1], iw, ih));
-    }
+  for (;;) {
+    let el: Element, w: number, h: number;
+    if (nearPos < near.length) { el = near[nearPos]; w = nearR[nearPos * 2]; h = nearR[nearPos * 2 + 1]; nearPos++; }
+    else if (restPos < rest.length) { el = rest[restPos]; w = restR[restPos * 2]; h = restR[restPos * 2 + 1]; restPos++; }
+    else if (all && scanIdx < all.length) { scan(chunk); continue; }
+    else break;
+    const cs = win.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+    if (samples.length >= cap) { capped = true; break; } // a visible element we did not sample
+    samples.push(sampleOne(el, cs, w, h, iw, ih));
   }
 
   return { samples, customProps, sampled: samples.length, capped, ms: Math.round((performance.now() - t0) * 10) / 10 };
