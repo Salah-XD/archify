@@ -197,4 +197,43 @@ describe('inferColors', () => {
     ]));
     expect(by(colors, 'foreground').value).toBe('#333333');
   });
+
+  // linear.app (captured 2026-12-12): the only chromatic clickable surface is a
+  // 427×475 yellow promo tile with no text; buttons are neutral; the indigo
+  // brand shows as text on chips and is named by the site's own variables.
+  it('ignores clickable tiles and takes a brand the site names (linear.app)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: 'rgb(8, 9, 10)', area: 6281800 }),
+      sample({ color: 'rgb(247, 248, 248)', textLen: 855 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(228, 242, 34)', width: 427, height: 475, area: 202208 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(229, 229, 230)', color: 'rgb(8, 9, 10)', width: 112, height: 40, area: 4480, textLen: 11 }),
+      sample({ backgroundColor: 'color(srgb 0.368627 0.415686 0.823529 / 0.2)', color: 'rgb(130, 143, 255)', width: 37, height: 25, area: 925, textLen: 12 }),
+    ], {
+      '--color-accent': '#7170ff', '--color-accent-hover': '#828fff', '--color-link-primary': '#828fff',
+      '--color-brand-bg': '#5e6ad2', '--color-text-primary': '#f7f8f8',
+    }));
+    expect(by(colors, 'primary').value).toBe('#828fff');
+  });
+
+  // vercel.com (captured 2026-12-12): black CTAs on #fafafa; the only chromatic
+  // paint is a translucent blue decoration and three characters of blue text.
+  it('prefers the neutral buttons over decorative colour (vercel.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: 'rgb(250, 250, 250)', area: 2642239 }),
+      sample({ color: 'rgb(23, 23, 23)', textLen: 1048 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(23, 23, 23)', color: '#ffffff', width: 124, height: 40, area: 4949 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(23, 23, 23)', color: '#ffffff', width: 75, height: 32, area: 2404 }),
+      sample({ backgroundColor: 'rgba(82, 174, 255, 0.8)', width: 400, height: 300, area: 17453 }),
+      sample({ tag: 'span', color: 'rgb(0, 104, 214)', textLen: 3 }),
+    ]));
+    expect(by(colors, 'primary').value).toBe('#171717');
+  });
+
+  it('a full-width brand banner link still counts as a button', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 1e6, color: '#111111', textLen: 5000 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: '#5e6ad2', color: '#ffffff', width: 1425, height: 32, area: 45600, textLen: 30 }),
+    ]));
+    expect(by(colors, 'primary').value).toBe('#5e6ad2');
+  });
 });

@@ -8,6 +8,10 @@ const CHROMATIC = 0.06;
 const MAX_COLORS = 12;
 /** A text colour needs this share of the heaviest text colour's weight to be the foreground. */
 const FG_SHARE = 0.25;
+/** Taller clickable boxes are cards/tiles, not buttons: their paint is not a CTA colour. */
+const BUTTON_MAX_H = 96;
+/** Site variables whose names declare a brand colour. */
+const BRAND_VAR = /(^|-)(brand|primary|accent)(-|$)/i;
 
 type Channel = 'bg' | 'text' | 'border';
 interface Entry { rgba: RGBA; comp: RGBA; w: number; interactive: boolean; link: boolean; }
@@ -72,7 +76,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   const parsed = r.samples.map(s => ({ s, link: s.tag === 'a', bg: parse(s.backgroundColor), fg: parse(s.color), bd: parse(s.borderColor) }));
   const bgE: Entry[] = [];
   for (const p of parsed) {
-    if (p.bg) bgE.push({ rgba: p.bg, comp: compositeOverWhite(p.bg), w: p.s.area, interactive: p.s.interactive, link: p.link });
+    if (p.bg) bgE.push({ rgba: p.bg, comp: compositeOverWhite(p.bg), w: p.s.area, interactive: p.s.interactive && p.s.height <= BUTTON_MAX_H, link: p.link });
   }
   const bgs = cluster(bgE, 'bg');
 
@@ -120,8 +124,21 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   let primaryC: Cluster | undefined;
   const best = (cs: Cluster[], key: (c: Cluster) => number) =>
     cs.reduce<Cluster | undefined>((m, c) => (!m || key(c) > key(m) ? c : m), undefined);
+  // Chromatic colours on the page that the site's own variables call brand/primary/accent.
+  const brandVars = Object.entries(r.customProps)
+    .filter(([name]) => BRAND_VAR.test(name.replace(/^--/, '')))
+    .map(([, v]) => parse(v))
+    .filter((c): c is RGBA => !!c)
+    .map(c => over(c, bgComp))
+    .filter(isChromatic);
+  // Neutral buttons (a monochrome site's CTA): the most contrasting one.
+  const neutralButton = bgs
+    .filter(c => c.hasInteractive && !isChromatic(c.comp) && !near(c.comp, bgComp))
+    .reduce<Cluster | undefined>((m, c) => (!m || Math.abs(lightness(c.comp) - bgL) > Math.abs(lightness(m.comp) - bgL) ? c : m), undefined);
   primaryC = best(bgs.filter(c => c.hasInteractive && isChromatic(c.comp)), c => c.iw)
     ?? best(texts.filter(c => c.hasLink && isChromatic(c.comp)), c => c.lw)
+    ?? best(all.filter(c => isChromatic(c.comp) && brandVars.some(v => near(v, c.comp))), c => c.usage)
+    ?? neutralButton
     ?? best(all.filter(c => isChromatic(c.comp)), c => c.usage);
   let primary: Pick;
   if (primaryC) {
