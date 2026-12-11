@@ -1,0 +1,135 @@
+import { describe, it, expect } from 'vitest';
+import { exportDesign, pasteTarget, SHADCN_VARS, type DesignFormat } from '../src/engine/designExport';
+import { inferDesignSystem } from '../src/engine/design';
+import type { DesignSystem } from '../src/engine/types';
+
+const fixture = (mode: 'light' | 'dark' = 'light'): DesignSystem => ({
+  colors: [
+    { role: 'background', value: '#ffffff', oklch: 'oklch(1 0 0)', usage: 100 },
+    { role: 'foreground', value: '#0a2540', oklch: 'oklch(0.255 0.062 255.4)', usage: 90 },
+    { role: 'primary', value: '#635bff', oklch: 'oklch(0.567 0.233 276.9)', usage: 40, siteVar: '--brand' },
+    { role: 'primary-foreground', value: '#ffffff', oklch: 'oklch(1 0 0)', usage: 30 },
+    { role: 'muted', value: '#f6f9fc', oklch: 'oklch(0.98 0.005 248)', usage: 20 },
+    { role: 'muted-foreground', value: '#425466', oklch: 'oklch(0.44 0.035 250)', usage: 20 },
+    { role: 'border', value: '#e3e8ee', oklch: 'oklch(0.93 0.01 250)', usage: 15 },
+    { role: 'color-1', value: '#ff5630', oklch: 'oklch(0.67 0.2 33)', usage: 5 },
+  ],
+  fonts: [{ role: 'sans', family: 'Inter', stack: '"Inter", sans-serif', usage: 90 }],
+  typeScale: [
+    { name: 'sm', px: 14, usage: 10, lineHeight: 20 },
+    { name: 'base', px: 16, usage: 50, lineHeight: 24 },
+    { name: 'lg', px: 20, usage: 5 },
+  ],
+  weights: [400, 600],
+  spacing: { base: 4, scale: [1, 2, 4] },
+  radii: [{ name: 'md', px: 8, usage: 10 }, { name: 'full', px: 9999, usage: 3 }],
+  shadows: [{ name: 'md', value: '0 4px 6px rgba(0, 0, 0, 0.1)', usage: 4 }],
+  mode,
+  meta: { sampled: 3812, capped: false, fromSiteVars: 1 },
+});
+
+const FORMATS: DesignFormat[] = ['tailwind4', 'shadcn', 'tailwind3', 'css'];
+const HEADER = "/* Design tokens inferred from stripe.com by Archify — sampled from 3812 elements, not the site's source. */";
+
+/** Remove /* ... *\/ comments. */
+const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const varOf = (out: string, name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(out)?.[1];
+
+describe('exportDesign', () => {
+  it('every format starts with the honesty header', () => {
+    for (const f of FORMATS) expect(exportDesign(fixture(), f, 'stripe.com').split('\n')[0]).toBe(HEADER);
+  });
+
+  it('no comment can be terminated early by hostile text', () => {
+    for (const f of FORMATS) {
+      const out = exportDesign(fixture(), f, 'evil*/.com');
+      expect(stripComments(out)).not.toContain('evil');
+    }
+  });
+
+  it('tailwind4 emits active look tokens', () => {
+    const out = exportDesign(fixture(), 'tailwind4', 'stripe.com');
+    expect(out).toContain('@theme {');
+    expect(out).toContain('--color-primary: #635bff;');
+    expect(out).toContain('--font-sans: "Inter", sans-serif;');
+    expect(out).toContain('--radius-md: 8px;');
+    expect(out).toContain('--radius-full: 9999px;');
+    expect(out).toContain('--shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1);');
+    expect(stripComments(out)).not.toMatch(/--spacing|--text-/);
+    expect(out).toMatch(/\/\*[\s\S]*line-height[\s\S]*\*\//);
+  });
+
+  it('shadcn defines every variable', () => {
+    const out = exportDesign(fixture(), 'shadcn', 'stripe.com');
+    for (const n of SHADCN_VARS) expect(out).toContain(`--${n}: oklch(`);
+    expect(varOf(out, 'secondary')).toBe(varOf(out, 'muted'));
+    expect(varOf(out, 'accent')).toBe(varOf(out, 'muted'));
+    expect(varOf(out, 'card')).toBe(varOf(out, 'background'));
+    expect(varOf(out, 'ring')).toBe(varOf(out, 'primary'));
+    expect(varOf(out, 'input')).toBe(varOf(out, 'border'));
+    expect(varOf(out, 'destructive')).toBe('oklch(0.67 0.2 33)');
+    expect(out).toContain('--radius: 8px;');
+    expect(out).not.toContain('.dark');
+  });
+
+  it('shadcn destructive falls back when no red-ish color exists', () => {
+    const ds = fixture();
+    ds.colors = ds.colors.filter((c) => c.role !== 'color-1');
+    expect(varOf(exportDesign(ds, 'shadcn', 'x.com'), 'destructive')).toBe('oklch(0.577 0.245 27.325)');
+  });
+
+  it('shadcn radius never uses full and falls back to 0.5rem', () => {
+    const ds = fixture();
+    ds.radii = [{ name: 'full', px: 9999, usage: 1 }];
+    expect(exportDesign(ds, 'shadcn', 'x.com')).toContain('--radius: 0.5rem;');
+  });
+
+  it('shadcn dark capture writes :root and .dark', () => {
+    const out = exportDesign(fixture('dark'), 'shadcn', 'stripe.com');
+    expect(out).toContain(':root {');
+    expect(out).toContain('.dark {');
+    expect(out).toContain('/* Dark theme captured — applied to both :root and .dark */');
+  });
+
+  it('tailwind3 is valid JS', () => {
+    const out = exportDesign(fixture(), 'tailwind3', 'stripe.com');
+    const m = { exports: {} as any };
+    new Function('module', out)(m);
+    const e = m.exports.theme.extend;
+    expect(e.colors.primary).toBe('#635bff');
+    expect(e.fontFamily.sans).toEqual(['Inter', 'sans-serif']);
+    expect(e.borderRadius.md).toBe('8px');
+    expect(e.borderRadius.full).toBe('9999px');
+    expect(e.boxShadow.md).toBe('0 4px 6px rgba(0, 0, 0, 0.1)');
+  });
+
+  it('css output is well-formed', () => {
+    const out = exportDesign(fixture(), 'css', 'stripe.com');
+    const body = stripComments(out);
+    expect(body.split('{').length).toBe(body.split('}').length);
+    const lines = body.split('\n').filter((l) => l.trim());
+    expect(lines[0]).toBe(':root {');
+    for (const l of lines.slice(1, -1)) expect(l).toMatch(/^\s*--[a-z0-9-]+:\s*[^;]+;$/);
+  });
+
+  it('exports stay valid for an empty design', () => {
+    const ds = inferDesignSystem({ samples: [], customProps: {}, sampled: 0, capped: false, ms: 0 });
+    for (const f of FORMATS) expect(exportDesign(ds, f, 'empty.com').length).toBeGreaterThan(0);
+    const m = { exports: {} as any };
+    new Function('module', exportDesign(ds, 'tailwind3', 'empty.com'))(m);
+    expect(m.exports.theme.extend).toBeTruthy();
+    const css = stripComments(exportDesign(ds, 'css', 'empty.com'));
+    expect(css.split('{').length).toBe(css.split('}').length);
+    const shadcn = exportDesign(ds, 'shadcn', 'empty.com');
+    for (const n of SHADCN_VARS) expect(shadcn).toContain(`--${n}: oklch(`);
+  });
+});
+
+describe('pasteTarget', () => {
+  it('maps formats to files', () => {
+    expect(pasteTarget('tailwind4')).toBe('globals.css');
+    expect(pasteTarget('shadcn')).toBe('globals.css');
+    expect(pasteTarget('tailwind3')).toBe('tailwind.config.js');
+    expect(pasteTarget('css')).toBe('your stylesheet');
+  });
+});

@@ -233,3 +233,11 @@ export function parseCssColor(input: string): RGBA | null {
       return null;
   }
 }
+
+/** OKLCH hue in degrees, 0–360 (0 for achromatic colors). */
+export function oklchHue(c: RGBA): number {
+  const { a, b } = toOklab(c);
+  if (Math.hypot(a, b) < 1e-4) return 0;
+  const h = (Math.atan2(b, a) * 180) / Math.PI;
+  return h < 0 ? h + 360 : h;
+}
