@@ -270,23 +270,46 @@ export function inferRadii(s: StyleSample[]): SizeToken[] {
   return out;
 }
 
-function firstBlur(shadow: string): number {
-  let depth = 0, end = shadow.length;
+function splitLayers(shadow: string): string[] {
+  const out: string[] = [];
+  let depth = 0, start = 0;
   for (let i = 0; i < shadow.length; i++) {
     const c = shadow[i];
     if (c === '(') depth++;
     else if (c === ')') depth--;
-    else if (c === ',' && depth === 0) { end = i; break; }
+    else if (c === ',' && depth === 0) { out.push(shadow.slice(start, i).trim()); start = i + 1; }
   }
-  const lengths = shadow.slice(0, end).replace(/[a-z-]+\([^)]*\)/gi, '').match(/-?\d*\.?\d+px|(?<![\w.])-?0(?![\w.])/g) ?? [];
+  out.push(shadow.slice(start).trim());
+  return out.filter(Boolean);
+}
+
+function layerBlur(layer: string): number {
+  const lengths = layer.replace(/[a-z-]+\([^)]*\)/gi, '').match(/-?\d*\.?\d+px|(?<![\w.])-?0(?![\w.])/g) ?? [];
   return lengths.length >= 3 ? parseFloat(lengths[2]) : 0;
 }
 
+// Drops fully transparent layers (Tailwind emits zero-ring placeholders); null when nothing visible remains.
+function visibleShadow(shadow: string): { value: string; blur: number } | null {
+  const layers = splitLayers(shadow).filter(l => {
+    const m = l.match(/(?:rgba?|hsla?|color)\([^)]*\)|#[0-9a-f]{3,8}\b/i);
+    const c = m ? parseCssColor(m[0]) : null;
+    return !(c && c.a === 0);
+  });
+  if (!layers.length) return null;
+  return { value: layers.join(', '), blur: Math.max(...layers.map(layerBlur)) };
+}
+
 export function inferShadows(s: StyleSample[]): ShadowToken[] {
-  const shadowed = s.filter(x => x.boxShadow && x.boxShadow !== 'none');
+  const shadowed: { value: string; blur: number }[] = [];
+  for (const x of s) {
+    if (!x.boxShadow || x.boxShadow === 'none') continue;
+    const v = visibleShadow(x.boxShadow);
+    if (v) shadowed.push(v);
+  }
   if (!shadowed.length) return [];
-  const top = weighted(shadowed.map(x => ({ key: x.boxShadow as string, w: 1 }))).slice(0, 3)
-    .sort((a, b) => firstBlur(a.key) - firstBlur(b.key));
+  const blurOf = new Map(shadowed.map(x => [x.value, x.blur]));
+  const top = weighted(shadowed.map(x => ({ key: x.value, w: 1 }))).slice(0, 3)
+    .sort((a, b) => blurOf.get(a.key)! - blurOf.get(b.key)!);
   const names = ['sm', 'md', 'lg'];
   return top.map((x, i) => ({ name: names[i], value: x.key, usage: x.w / shadowed.length }));
 }

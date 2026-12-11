@@ -115,13 +115,25 @@ describe('inferRadii', () => {
 });
 
 describe('inferShadows', () => {
-  it('ranks by blur', () => {
+  it('ranks by the max blur across layers', () => {
     const a = 'rgba(0, 0, 0, 0.5) 0px 24px 24px 0px';
     const b = 'rgba(0, 0, 0, 0.1) 0px 4px 8px -1px';
     const c = 'rgba(0, 0, 0, 0.1) 0px 1px 2px 0px, rgba(0, 0, 0, 0.1) 0px 20px 40px 0px';
     const s = [a, a, b, b, b, c, 'none', null].map(v => sample({ boxShadow: v }));
     const out = inferShadows(s);
-    expect(out.map(x => [x.name, x.value])).toEqual([['sm', c], ['md', b], ['lg', a]]);
+    expect(out.map(x => [x.name, x.value])).toEqual([['sm', b], ['md', a], ['lg', c]]);
+  });
+});
+
+describe('inferShadows tailwind stacks', () => {
+  const Z = 'rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px';
+  const md = 'rgba(0, 0, 0, 0.1) 0px 4px 6px -1px, rgba(0, 0, 0, 0.1) 0px 2px 4px -2px';
+  const xl = 'rgba(0, 0, 0, 0.1) 0px 20px 25px -5px, rgba(0, 0, 0, 0.1) 0px 8px 10px -6px';
+  it('drops transparent layers, merges, ranks, and excludes all-transparent', () => {
+    const s = [`${Z}, ${xl}`, `${Z}, ${xl}`, `${Z}, ${md}`, md, Z, `${Z}, ${Z}`].map(v => sample({ boxShadow: v }));
+    const out = inferShadows(s);
+    expect(out.map(x => [x.name, x.value])).toEqual([['sm', md], ['md', xl]]);
+    expect(out[0].usage).toBeCloseTo(2 / 4);
   });
 });
 
