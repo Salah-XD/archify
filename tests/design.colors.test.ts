@@ -146,4 +146,15 @@ describe('inferColors', () => {
     expect(by(colors, 'primary').value).toBe('#fef9c3');
     expect(by(colors, 'muted')?.value).not.toBe('#fef9c3');
   });
+
+  // stripe.com (captured 2026-12-12): white is spread over many sections
+  // (7.68M px²) while the single largest box is an #f8fafd panel (2.74M px²).
+  // The two merge (d≈0.016), and the cluster must be named after its heaviest
+  // colour, not its largest single element.
+  it('names a merged cluster after its heaviest colour, not its largest element', () => {
+    const samples = [sample({ backgroundColor: 'rgb(248, 250, 253)', area: 2741330, color: '#061b31', textLen: 2000 })];
+    for (let i = 0; i < 6; i++) samples.push(sample({ backgroundColor: 'rgb(255, 255, 255)', area: 1280000 }));
+    const { colors } = inferColors(result(samples));
+    expect(by(colors, 'background').value).toBe('#ffffff');
+  });
 });

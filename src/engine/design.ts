@@ -25,17 +25,31 @@ function cluster(entries: Entry[], channel: Channel): Cluster[] {
   const total = entries.reduce((n, e) => n + e.w, 0);
   const sorted = [...entries].sort((a, b) => b.w - a.w);
   const out: Cluster[] = [];
+  // Each cluster is named after its heaviest member colour, not after the
+  // single largest element that seeded it.
+  const members = new Map<Cluster, Map<string, { rgba: RGBA; comp: RGBA; w: number }>>();
   for (const e of sorted) {
     let cl = out.find(c => oklabDistance(c.comp, e.comp) <= MERGE);
     if (!cl) {
       cl = { rgba: e.rgba, comp: e.comp, w: 0, iw: 0, lw: 0, hasInteractive: false, hasLink: false, channel, usage: 0 };
       out.push(cl);
+      members.set(cl, new Map());
     }
     cl.w += e.w;
     if (e.interactive) { cl.iw += e.w; cl.hasInteractive = true; }
     if (e.link) { cl.lw += e.w; cl.hasLink = true; }
+    const ms = members.get(cl)!;
+    const key = `${toHex(e.rgba)}/${e.rgba.a.toFixed(3)}`;
+    const m = ms.get(key) ?? { rgba: e.rgba, comp: e.comp, w: 0 };
+    m.w += e.w;
+    ms.set(key, m);
   }
-  for (const cl of out) cl.usage = total > 0 ? cl.w / total : 0;
+  for (const cl of out) {
+    cl.usage = total > 0 ? cl.w / total : 0;
+    const top = [...members.get(cl)!.values()].reduce((a, b) => (b.w > a.w ? b : a));
+    cl.rgba = top.rgba;
+    cl.comp = top.comp;
+  }
   return out;
 }
 
