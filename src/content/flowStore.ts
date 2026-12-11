@@ -18,23 +18,25 @@ export class FlowStore {
     this.commit();
   }
 
-  addApi(n: RawNetwork & { attribution: Attribution | null }) {
-    if (!n.attribution) return;
-    this.push(n.attribution, {
+  /** Each add* returns true only if the step joined the open flow (so callers can
+   *  skip repainting / re-parking the flow for unrelated traffic). */
+  addApi(n: RawNetwork & { attribution: Attribution | null }): boolean {
+    if (!n.attribution) return false;
+    return this.push(n.attribution, {
       kind: 'api', confidence: n.attribution.confidence,
       method: n.method, url: n.url, status: n.status, latencyMs: n.latencyMs,
     });
   }
-  addStorage(p: { area: 'local' | 'session' | 'cookie'; key: string; attribution: Attribution | null }) {
-    if (!p.attribution) return;
-    this.push(p.attribution, {
+  addStorage(p: { area: 'local' | 'session' | 'cookie'; key: string; attribution: Attribution | null }): boolean {
+    if (!p.attribution) return false;
+    return this.push(p.attribution, {
       kind: 'storage', confidence: p.attribution.confidence,
       storageClass: classifyStorage(p.key, p.area), storageKey: p.key, storageArea: p.area,
     });
   }
-  addNav(p: { to: string; kind: 'push' | 'replace' | 'pop'; attribution: Attribution | null }) {
-    if (!p.attribution) return;
-    this.push(p.attribution, {
+  addNav(p: { to: string; kind: 'push' | 'replace' | 'pop'; attribution: Attribution | null }): boolean {
+    if (!p.attribution) return false;
+    return this.push(p.attribution, {
       kind: 'nav', confidence: p.attribution.confidence, to: p.to, navKind: p.kind,
     });
   }
@@ -49,10 +51,11 @@ export class FlowStore {
     this.latestFlow = { ...flow, carried: true };
   }
 
-  private push(attr: Attribution | null, step: FlowStep) {
-    if (!attr || !this.open || attr.interactionId !== this.open.id) return;
+  private push(attr: Attribution | null, step: FlowStep): boolean {
+    if (!attr || !this.open || attr.interactionId !== this.open.id) return false;
     this.open.steps.push(step);
     this.commit();
+    return true;
   }
   private commit() {
     if (this.open) this.latestFlow = assembleFlow(this.open.id, this.open.component, this.open.type, this.open.steps);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { reactComponentName, isRealComponentName, collectFrameworkSignals } from '../src/shared/detectInPage';
 
 describe('isRealComponentName', () => {
@@ -54,4 +54,48 @@ describe('collectFrameworkSignals', () => {
     document.body.innerHTML = '<p id="p"></p>';
     expect(collectFrameworkSignals(document.getElementById('p')!).hasReactFiberKeys).toBe(false);
   });
+});
+
+// Perf regression guard: the hover probe runs every animation frame. Page-level
+// facts (any <astro-island>? any Qwik container?) need a WHOLE-DOCUMENT query,
+// which on a 70k-node app was ~72% of Archify's hover cost. They must be cached,
+// not recomputed per hover — but still notice the page changing.
+describe('collectFrameworkSignals page-level facts', () => {
+  let clock = 1_000_000;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    clock += 60_000; // jump past any cache window left by a previous test
+    vi.setSystemTime(clock);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const pageWideQueries = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.filter(([sel]) => sel === 'astro-island' || sel === '[q\\:container]').length;
+
+  it('does not rescan the whole document on every hover', () => {
+    document.body.innerHTML = '<div><p id="p"></p></div>';
+    const spy = vi.spyOn(document, 'querySelector');
+    const el = document.getElementById('p')!;
+    for (let i = 0; i < 60; i++) collectFrameworkSignals(el); // ~one second of hover frames
+    expect(pageWideQueries(spy)).toBeLessThanOrEqual(2); // one scan per fact, not 60
+  });
+
+  it('still reports page-level Astro islands', () => {
+    document.body.innerHTML = '<astro-island></astro-island><p id="p"></p>';
+    expect(collectFrameworkSignals(document.getElementById('p')!).pageHasAstroIslands).toBe(true);
+  });
+
+  it('notices islands that appear after the cache window', () => {
+    document.body.innerHTML = '<p id="p"></p>';
+    const el = document.getElementById('p')!;
+    expect(collectFrameworkSignals(el).pageHasAstroIslands).toBe(false);
+    document.body.insertAdjacentHTML('beforeend', '<astro-island></astro-island>');
+    vi.advanceTimersByTime(1_500);
+    vi.setSystemTime(clock + 1_500);
+    expect(collectFrameworkSignals(el).pageHasAstroIslands).toBe(true);
+  });
+
 });

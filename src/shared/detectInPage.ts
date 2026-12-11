@@ -117,7 +117,30 @@ function vueHookActive(): boolean {
   return !!h && ((h.apps?.length ?? 0) > 0 || !!h.Vue);
 }
 
+/**
+ * Page-level facts need a WHOLE-DOCUMENT query. The hover probe runs every
+ * animation frame, and on a large app (~70k nodes) recomputing these per frame
+ * was ~72% of Archify's hover cost. They describe the page, not the hovered
+ * element, so recompute at most once per PAGE_FACTS_TTL_MS — still fresh enough
+ * to notice islands/containers a SPA renders later.
+ */
+const PAGE_FACTS_TTL_MS = 1000;
+let pageFacts: { at: number; astroIslands: boolean; qwikContainer: boolean } | null = null;
+
+function getPageFacts() {
+  const now = Date.now();
+  if (!pageFacts || now - pageFacts.at >= PAGE_FACTS_TTL_MS || now < pageFacts.at) {
+    pageFacts = {
+      at: now,
+      astroIslands: !!document.querySelector('astro-island'),
+      qwikContainer: !!document.querySelector('[q\\:container]'),
+    };
+  }
+  return pageFacts;
+}
+
 export function collectFrameworkSignals(el: Element): FrameworkSignals {
+  const page = getPageFacts();
   return {
     hasReactDevtoolsHook: reactHookActive(),
     hasReactFiberKeys: elementOrAncestorHasReactFiber(el),
@@ -129,10 +152,10 @@ export function collectFrameworkSignals(el: Element): FrameworkSignals {
     hasSvelteClass: elementOrAncestorHasSvelteClass(el),
     inAstroIsland: !!el.closest('astro-island'),
     astroIslandName: astroIslandName(el),
-    pageHasAstroIslands: !!document.querySelector('astro-island'),
+    pageHasAstroIslands: page.astroIslands,
     hasSolidExpando: elementOrAncestorHasSolidExpando(el),
     hasSolidHydration: '_$HY' in window,
-    inQwikContainer: !!el.closest('[q\\:id]') || !!document.querySelector('[q\\:container]'),
+    inQwikContainer: !!el.closest('[q\\:id]') || page.qwikContainer,
     alpineData: el.closest('[x-data]')?.getAttribute('x-data') ?? null,
     litTag: nearestCustomElement(el),
     hasLitGlobal: 'litElementVersions' in window || 'litHtmlVersions' in window,

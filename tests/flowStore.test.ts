@@ -22,6 +22,22 @@ describe('FlowStore', () => {
     s.addApi({ method: 'GET', url: 'https://x/feed', status: 200, latencyMs: 5, startedAt: 0, attribution: null });
     expect(s.latest()!.steps).toHaveLength(0);
   });
+  // Perf: on a chatty app every unrelated request used to repaint the overlay and
+  // re-park the flow in the background worker. The add* methods report whether the
+  // flow actually changed so the content script can skip that work.
+  it('add* report whether a step was recorded', () => {
+    const s = new FlowStore();
+    s.openInteraction({ id: 1, component: null, dom: dom('button') });
+    const hit = { interactionId: 1, confidence: 'high' as const };
+    const stale = { interactionId: 0, confidence: 'med' as const };
+    expect(s.addApi({ method: 'GET', url: 'https://x/poll', status: 200, latencyMs: 5, startedAt: 0, attribution: null })).toBe(false);
+    expect(s.addApi({ method: 'GET', url: 'https://x/old', status: 200, latencyMs: 5, startedAt: 0, attribution: stale })).toBe(false);
+    expect(s.addApi({ method: 'GET', url: 'https://x/a', status: 200, latencyMs: 5, startedAt: 0, attribution: hit })).toBe(true);
+    expect(s.addStorage({ area: 'local', key: 'k', attribution: null })).toBe(false);
+    expect(s.addStorage({ area: 'local', key: 'k', attribution: hit })).toBe(true);
+    expect(s.addNav({ to: '/x', kind: 'push', attribution: null })).toBe(false);
+    expect(s.addNav({ to: '/x', kind: 'push', attribution: hit })).toBe(true);
+  });
   it('reset() clears the latest flow', () => {
     const s = new FlowStore();
     s.openInteraction({ id: 1, component: null, dom: dom('button') });

@@ -2,6 +2,7 @@ import { CHANNEL_ATTR, channelName, type InjectedMessage, type HoverPayload } fr
 import { collectDomSignals } from '../shared/collectDom';
 import { collectFrameworkSignals, reactComponentName, astroIslandName } from '../shared/detectInPage';
 import { GLOBAL_PROBES } from '../engine/techStack';
+import { HoverDeduper } from '../shared/hoverDedupe';
 
 export default defineUnlistedScript(() => {
   // Read the one-time channel nonce the content script left for us, then erase it.
@@ -12,12 +13,13 @@ export default defineUnlistedScript(() => {
 
   // Build the full inspection payload for an element, including its on-screen box
   // (used both for live hover and for an Alt+click "pick"). Tolerates exotic nodes.
-  function buildHoverPayload(el: Element, x: number, y: number): HoverPayload {
-    let rect: HoverPayload['rect'] = null;
+  function rectOf(el: Element): HoverPayload['rect'] {
     try {
       const r = el.getBoundingClientRect();
-      rect = { x: r.x, y: r.y, width: r.width, height: r.height };
-    } catch { /* cross-origin / exotic element — skip the highlight box */ }
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    } catch { return null; /* cross-origin / exotic element — skip the highlight box */ }
+  }
+  function buildHoverPayload(el: Element, x: number, y: number, rect = rectOf(el)): HoverPayload {
     return {
       dom: collectDomSignals(el),
       framework: collectFrameworkSignals(el),
@@ -58,6 +60,7 @@ export default defineUnlistedScript(() => {
   };
   document.addEventListener('click', (e) => {
     if (!e.isTrusted || !(e.target instanceof Element)) return;
+    hoverDedupe.reset(); // a click can unlock/re-show the overlay — next hover must repaint
     if (e.altKey) {
       // PICK: inspect & lock this exact element WITHOUT firing the page's own
       // action (no navigation / submit / focus). This is the gesture that lets a
@@ -210,8 +213,11 @@ export default defineUnlistedScript(() => {
   // 5) Hover probe — runs in MAIN world, so it can read framework expandos.
   let pending: MouseEvent | null = null;
   let scheduled = false;
+  // Skip repeat frames over the same element (see shared/hoverDedupe.ts).
+  const hoverDedupe = new HoverDeduper();
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hoverDedupe.reset(); }, true);
   document.addEventListener('mousemove', (e) => {
-    if (!isOn()) return; // inspector off → don't pay the per-frame probe cost
+    if (!isOn()) { hoverDedupe.reset(); return; } // inspector off → don't pay the per-frame probe cost
     const t = e.target as Element | null;
     if (!(t instanceof Element)) return;
     if (t.closest('#archify-overlay-host')) return; // never inspect our own overlay
@@ -224,7 +230,9 @@ export default defineUnlistedScript(() => {
       const el = ev?.target as Element | null;
       if (!ev || !(el instanceof Element)) return;
       try {
-        post({ kind: 'hover', payload: buildHoverPayload(el, ev.clientX, ev.clientY) });
+        const rect = rectOf(el);
+        if (!hoverDedupe.shouldSend(el, rect)) return; // same element, same box — nothing new to show
+        post({ kind: 'hover', payload: buildHoverPayload(el, ev.clientX, ev.clientY, rect) });
       } catch { /* one exotic element must not kill the probe for the rest of the page */ }
     });
   }, true);
@@ -235,6 +243,7 @@ export default defineUnlistedScript(() => {
     if (!isOn()) return;
     const t = e.target;
     if (!(t instanceof Element) || t.closest('#archify-overlay-host')) return;
+    hoverDedupe.reset(); // focus inspection replaces the panel — the next mouse hover must repaint
     try {
       const r = t.getBoundingClientRect();
       post({ kind: 'hover', payload: buildHoverPayload(t, r.x, r.y) });

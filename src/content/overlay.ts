@@ -29,7 +29,7 @@ export function mountOverlay(store: SignalStore, flow: FlowStore): OverlayContro
   // the panel sits beside it).
   const host = document.createElement('div');
   host.id = HOST_ID;
-  host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;';
+  host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;contain:strict;';
   const shadow = host.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
   style.textContent = css;
@@ -39,11 +39,14 @@ export function mountOverlay(store: SignalStore, flow: FlowStore): OverlayContro
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   // Highlight box drawn over the inspected element (never intercepts pointer input).
+  // It SNAPS into place (like DevTools' inspect highlight) — no transition. A
+  // width/height transition can't run on the compositor, so every glide frame
+  // repainted the page's whole paint tree: ~10 extra full repaints per element
+  // change, the main source of hover lag on large apps.
   const highlight = document.createElement('div');
   highlight.style.cssText =
     'position:fixed;top:0;left:0;pointer-events:none;display:none;box-sizing:border-box;' +
-    'border:1.5px solid #df4f25;background:rgba(223,79,37,0.08);' +
-    (reduceMotion ? '' : 'transition:transform 80ms ease-out,width 80ms ease-out,height 80ms ease-out;');
+    'border:1.5px solid #df4f25;background:rgba(223,79,37,0.08);';
   shadow.appendChild(highlight);
 
   // The panel itself — the only part that captures pointer events (for the tabs/✕).

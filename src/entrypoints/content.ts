@@ -54,15 +54,17 @@ export default defineContentScript({
     document.addEventListener(channelName(nonce), (e) => {
       const m = (e as CustomEvent).detail;
       if (!isInjectedMessage(m)) return;
-      if (m.kind === 'network') { store.addNetwork(m.payload); flow.addApi(m.payload); overlay.refreshFlow(); carryFlow(); }
+      // Only repaint / re-park the flow when a step actually joined it — a chatty
+      // app's unrelated polling must not churn the overlay or the background worker.
+      if (m.kind === 'network') { store.addNetwork(m.payload); if (flow.addApi(m.payload)) { overlay.refreshFlow(); carryFlow(); } }
       else if (m.kind === 'script') store.addScript(m.payload);
       else if (m.kind === 'inputAccess') store.addInputAccess(m.payload);
       else if (m.kind === 'hover') overlay.onHover(m.payload);
       else if (m.kind === 'pick') overlay.onPick(m.payload);
       else if (m.kind === 'pageGlobals') pageGlobals = [...new Set([...pageGlobals, ...m.payload.globals])];
       else if (m.kind === 'interaction') flow.openInteraction(m.payload);
-      else if (m.kind === 'storage') { flow.addStorage(m.payload); overlay.refreshFlow(); carryFlow(); }
-      else if (m.kind === 'nav') { flow.addNav(m.payload); overlay.refreshFlow(); carryFlow(); }
+      else if (m.kind === 'storage') { if (flow.addStorage(m.payload)) { overlay.refreshFlow(); carryFlow(); } }
+      else if (m.kind === 'nav') { if (flow.addNav(m.payload)) { overlay.refreshFlow(); carryFlow(); } }
     });
 
     ctx.addEventListener(window, 'wxt:locationchange', () => {
