@@ -201,7 +201,8 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   if (mfC) add('muted-foreground', { rgba: mfC.comp, usage: mfC.usage });
 
   // border
-  const bdC = heaviest(borders.filter(free));
+  // May share a grey with muted (shadcn dark themes often do); an invisible border may not.
+  const bdC = heaviest(borders.filter(c => !near(c.comp, bgComp)));
   if (bdC) add('border', { rgba: bdC.comp, usage: bdC.usage });
 
   // accent, secondary, color-n

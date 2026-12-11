@@ -303,4 +303,20 @@ describe('inferColors', () => {
     expect(by(colors, 'primary').value).toBe('#08872b');
     expect(by(colors, 'primary-foreground').value).toBe('#ffffff');
   });
+
+  // linear.app (captured 2026-12-12): its hairlines are #1c1d1e (64% of border
+  // length), the same grey as its #1a1a1b muted surface. Skipping the border
+  // because muted already took that grey left a light #e5e5e6 button outline
+  // as the border of a dark theme. Roles may share a value (shadcn's dark
+  // muted and border often do); only the background is off limits.
+  it('border may share a grey with muted (linear.app)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: 'rgb(8, 9, 10)', area: 6281800, color: 'rgb(247, 248, 248)', textLen: 900 }),
+      sample({ backgroundColor: 'rgb(26, 26, 27)', area: 98705 }),
+      ...Array.from({ length: 20 }, () => sample({ borderColor: 'rgb(28, 29, 30)', width: 600, height: 40 })),
+      sample({ borderColor: 'rgb(229, 229, 230)', width: 112, height: 40 }),
+    ]));
+    expect(by(colors, 'muted').value).toBe('#1a1a1b');
+    expect(by(colors, 'border').value).toBe('#1c1d1e');
+  });
 });
