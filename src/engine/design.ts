@@ -6,6 +6,8 @@ import {
 const MERGE = 0.02;
 const CHROMATIC = 0.06;
 const MAX_COLORS = 12;
+/** A text colour needs this share of the heaviest text colour's weight to be the foreground. */
+const FG_SHARE = 0.25;
 
 type Channel = 'bg' | 'text' | 'border';
 interface Entry { rgba: RGBA; comp: RGBA; w: number; interactive: boolean; link: boolean; }
@@ -101,8 +103,14 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   const mode: 'light' | 'dark' = bgL < 0.5 ? 'dark' : 'light';
   add('background', background);
 
-  // foreground
-  const fgC = heaviest(texts);
+  // foreground: the strongest neutral ink that carries real weight. Body copy
+  // is often a softer grey that outweighs the primary ink (headings, nav);
+  // that grey is muted-foreground, not foreground.
+  const textTop = heaviest(texts);
+  const inks = texts.filter(c => textTop && c.w >= FG_SHARE * textTop.w && !isChromatic(c.comp));
+  const fgC = inks.reduce<Cluster | undefined>(
+    (m, c) => (!m || Math.abs(lightness(c.comp) - bgL) > Math.abs(lightness(m.comp) - bgL) ? c : m), undefined,
+  ) ?? textTop;
   const foreground: Pick = fgC ? { rgba: fgC.comp, usage: fgC.usage } : { rgba: mode === 'dark' ? WHITE : BLACK, usage: 0 };
   add('foreground', foreground);
   const fgContrast = Math.abs(lightness(fgC ? fgC.comp : foreground.rgba) - bgL);

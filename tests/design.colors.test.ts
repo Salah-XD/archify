@@ -157,4 +157,44 @@ describe('inferColors', () => {
     const { colors } = inferColors(result(samples));
     expect(by(colors, 'background').value).toBe('#ffffff');
   });
+
+  // Captured 2026-12-12. Body copy is often a softer grey that outweighs the
+  // primary text ink; shadcn's foreground is the primary ink, the grey is
+  // muted-foreground. linear.app: tertiary #8a8f98 (1722 chars) vs primary
+  // #f7f8f8 (855); #08090a is dark label text on light buttons.
+  it('foreground is the strongest substantial text ink, not the most common grey (linear.app)', () => {
+    const { colors, mode } = inferColors(result([
+      sample({ backgroundColor: 'rgb(8, 9, 10)', area: 6281800 }),
+      sample({ color: 'rgb(138, 143, 152)', textLen: 1722 }),
+      sample({ color: 'rgb(247, 248, 248)', textLen: 855 }),
+      sample({ color: 'rgb(8, 9, 10)', textLen: 539 }),
+      sample({ color: 'rgb(208, 214, 224)', textLen: 431 }),
+      sample({ color: 'rgb(130, 143, 255)', textLen: 12 }),
+    ]));
+    expect(mode).toBe('dark');
+    expect(by(colors, 'foreground').value).toBe('#f7f8f8');
+    expect(by(colors, 'muted-foreground').value).toBe('#8a8f98');
+  });
+
+  // stripe.com: body #50617a (3246) vs headings #061b31 (2795) vs #64748d (2749).
+  it('foreground is the heading ink when it carries real weight (stripe.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 7680647 }),
+      sample({ color: 'rgb(80, 97, 122)', textLen: 3246 }),
+      sample({ color: 'rgb(6, 27, 49)', textLen: 2795 }),
+      sample({ color: 'rgb(100, 116, 141)', textLen: 2749 }),
+      sample({ color: 'rgb(255, 255, 255)', textLen: 471 }),
+    ]));
+    expect(by(colors, 'foreground').value).toBe('#061b31');
+    expect(by(colors, 'muted-foreground').value).toBe('#50617a');
+  });
+
+  it('a stray high-contrast label does not displace the body ink', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 1e6 }),
+      sample({ color: '#333333', textLen: 5000 }),
+      sample({ color: '#000000', textLen: 200 }),
+    ]));
+    expect(by(colors, 'foreground').value).toBe('#333333');
+  });
 });
