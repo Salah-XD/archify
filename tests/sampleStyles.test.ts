@@ -11,7 +11,8 @@ beforeEach(() => {
     const dw = this.getAttribute('data-w'), dh = this.getAttribute('data-h');
     const w = zero ? 0 : dw ? Number(dw) : sz ? Number(sz) : 100;
     const h = zero ? 0 : dh ? Number(dh) : sz ? Number(sz) : 20;
-    return { x: 0, y: 0, top: 0, left: 0, right: w, bottom: h, width: w, height: h, toJSON() {} } as DOMRect;
+    const t = Number(this.getAttribute('data-top') ?? 0);
+    return { x: 0, y: t, top: t, left: 0, right: w, bottom: t + h, width: w, height: h, toJSON() {} } as DOMRect;
   });
 });
 afterEach(() => {
@@ -108,5 +109,17 @@ describe('sampleStyles', () => {
     } finally {
       for (const el of [root, body]) { el.removeAttribute('data-w'); el.removeAttribute('data-h'); el.removeAttribute('style'); }
     }
+  });
+
+  // tailwindcss.com (captured 2026-12-12): the hero CTA is black at y=577; a
+  // pink demo button ("Check availability") sits at y=3755, five screens down.
+  it('marks whether an element is near the viewport', () => {
+    document.body.innerHTML =
+      '<a href="#" data-top="577" style="background-color: rgb(0, 0, 0)">Get started</a>' +
+      `<button data-top="${innerHeight * 5}" style="background-color: rgb(246, 51, 154)">Check availability</button>`;
+    const r = sampleStyles();
+    expect(r.samples.find((s) => s.tag === 'a')!.nearViewport).toBe(true);
+    expect(r.samples.find((s) => s.tag === 'button')!.nearViewport).toBe(false);
+    expect(r.samples.find((s) => s.tag === 'body')!.nearViewport).toBe(true);
   });
 });

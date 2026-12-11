@@ -9,7 +9,7 @@ const px = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-function sampleOne(el: Element, cs: CSSStyleDeclaration, w: number, h: number, iw: number, ih: number): StyleSample {
+function sampleOne(el: Element, cs: CSSStyleDeclaration, w: number, h: number, iw: number, ih: number, nearViewport: boolean): StyleSample {
   let textLen = 0;
   for (let n = el.firstChild; n; n = n.nextSibling) {
     if (n.nodeType === 3) textLen += (n.nodeValue ?? '').trim().length;
@@ -43,6 +43,7 @@ function sampleOne(el: Element, cs: CSSStyleDeclaration, w: number, h: number, i
     borderRadius,
     boxShadow: !shadow || shadow === 'none' ? null : shadow,
     spacing,
+    nearViewport,
   };
 }
 
@@ -110,7 +111,7 @@ export function sampleStyles(doc: Document = document, opts: { cap?: number } = 
   for (const el of [root, body]) {
     if (!el) continue;
     const r = el.getBoundingClientRect();
-    samples.push(sampleOne(el, win.getComputedStyle(el), r.width || iw, r.height || ih, iw, ih));
+    samples.push(sampleOne(el, win.getComputedStyle(el), r.width || iw, r.height || ih, iw, ih, true));
     els.push(el);
   }
 
@@ -149,15 +150,15 @@ export function sampleStyles(doc: Document = document, opts: { cap?: number } = 
   // Pass 2: computed styles, only for candidates actually considered.
   let capped = false;
   for (;;) {
-    let el: Element, w: number, h: number;
-    if (nearPos < near.length) { el = near[nearPos]; w = nearR[nearPos * 2]; h = nearR[nearPos * 2 + 1]; nearPos++; }
-    else if (restPos < rest.length) { el = rest[restPos]; w = restR[restPos * 2]; h = restR[restPos * 2 + 1]; restPos++; }
+    let el: Element, w: number, h: number, isNear: boolean;
+    if (nearPos < near.length) { el = near[nearPos]; w = nearR[nearPos * 2]; h = nearR[nearPos * 2 + 1]; nearPos++; isNear = true; }
+    else if (restPos < rest.length) { el = rest[restPos]; w = restR[restPos * 2]; h = restR[restPos * 2 + 1]; restPos++; isNear = false; }
     else if (all && scanIdx < all.length) { scan(chunk); continue; }
     else break;
     const cs = win.getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
     if (samples.length >= cap) { capped = true; break; } // a visible element we did not sample
-    samples.push(sampleOne(el, cs, w, h, iw, ih));
+    samples.push(sampleOne(el, cs, w, h, iw, ih, isNear));
     els.push(el);
   }
 

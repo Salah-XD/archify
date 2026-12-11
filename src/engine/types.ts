@@ -185,6 +185,8 @@ export interface StyleSample {
   fontFamily: string; fontSize: number; fontWeight: number; lineHeight: number | null;
   borderRadius: number; boxShadow: string | null;
   spacing: number[]; // non-zero px: padding ×4, margin top/bottom, row/column gap
+  /** Within two viewport heights of what the user is looking at (absent = treat as near). */
+  nearViewport?: boolean;
 }
 export interface StyleSampleResult { samples: StyleSample[]; customProps: Record<string, string>; sampled: number; capped: boolean; ms: number; }
 export interface ColorToken { role: string; value: string; oklch: string; usage: number; siteVar?: string; }

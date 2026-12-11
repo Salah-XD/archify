@@ -278,4 +278,17 @@ describe('inferColors', () => {
     ], { '--level-1': '#0f1011', '--bg-primary': '#08090a' }));
     expect(by(colors, 'background').siteVar).toBe('--bg-primary');
   });
+
+  // tailwindcss.com: black CTAs in the hero; the only chromatic button is a
+  // pink demo component five screens down. Demo UI must not define the brand.
+  it('only buttons near the viewport define the primary (tailwindcss.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 5060868 }),
+      sample({ color: 'rgb(3, 7, 18)', textLen: 1011 }),
+      sample({ color: 'rgb(74, 85, 101)', textLen: 2185 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(0, 0, 0)', color: '#ffffff', width: 108, height: 40, area: 4320, textLen: 11, nearViewport: true }),
+      sample({ tag: 'button', interactive: true, backgroundColor: 'rgb(246, 51, 154)', color: '#ffffff', width: 147, height: 40, area: 5880, textLen: 18, nearViewport: false }),
+    ]));
+    expect(by(colors, 'primary').value).toBe('#000000');
+  });
 });

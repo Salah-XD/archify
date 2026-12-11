@@ -22,6 +22,12 @@ const MAX_COLORS = 12;
 const FG_SHARE = 0.25;
 /** Taller clickable boxes are cards/tiles, not buttons: their paint is not a CTA colour. */
 const BUTTON_MAX_H = 96;
+/**
+ * A CTA: a button-sized clickable box near what the user is looking at.
+ * Buttons screens further down are often demo UI (tailwindcss.com's pink
+ * "Check availability"), not the site's own brand.
+ */
+const isButton = (s: StyleSample) => s.interactive && s.height <= BUTTON_MAX_H && s.nearViewport !== false;
 /** Site variables whose names declare a brand colour. */
 const BRAND_VAR = /(^|-)(brand|primary|accent)(-|$)/i;
 
@@ -88,7 +94,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   const parsed = r.samples.map(s => ({ s, link: s.tag === 'a', bg: parse(s.backgroundColor), fg: parse(s.color), bd: parse(s.borderColor) }));
   const bgE: Entry[] = [];
   for (const p of parsed) {
-    if (p.bg) bgE.push({ rgba: p.bg, comp: compositeOverWhite(p.bg), w: p.s.area, interactive: p.s.interactive && p.s.height <= BUTTON_MAX_H, link: p.link });
+    if (p.bg) bgE.push({ rgba: p.bg, comp: compositeOverWhite(p.bg), w: p.s.area, interactive: isButton(p.s), link: p.link });
   }
   const bgs = cluster(bgE, 'bg');
 
