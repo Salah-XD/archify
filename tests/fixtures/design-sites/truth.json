@@ -1,0 +1,113 @@
+{
+  "_policy": "Decided from each site's 1280x800 above-the-fold screenshot plus the raw capture (customProps, html/body and button fills), before looking at Archify's output. background = the page canvas a visitor sees; foreground = the main ink (headlines/nav/body copy that is not the softer muted grey); primary = the fill of the main above-the-fold CTA. alternatives: (a) when the CTA is neutral (black/white/grey), the brand's chromatic colour if it appears on the page (logo, a brand/primary/accent variable, or UI) is also accepted, because a designer could fairly call either the primary; (b) when a chromatic CTA's computed fill and the brand's declared/logo colour are the same hue family but further apart than the 0.05 tolerance, both are accepted; (c) when the visible canvas is split between two surfaces (body vs a full-width hero tile). Hex only; translucent values are composited over white.",
+  "stripe.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#061b31", "primary": "#533afd",
+    "source": "bg: white canvas behind the hero; fg: --hds-color-util-text-solid #061b31, the headline/nav ink (body copy #50617a is the muted grey); primary: --hds-color-button-primary-bg #533afd = 'Request an invite' / 'Contact sales' fill"
+  },
+  "linear.app": {
+    "mode": "dark", "background": "#08090a", "foreground": "#f7f8f8", "primary": "#e5e5e6",
+    "alternatives": { "primary": ["#5e6ad2", "#7170ff"] },
+    "source": "bg: --color-bg-primary #08090a (the frame under the white announcement strip); fg: --color-text-primary #f7f8f8 headline ink; primary: 'Get started' / 'Sign up' fill rgb(229,229,230)",
+    "why_alternatives": "CTA is neutral; the site declares its brand indigo --color-brand-bg #5e6ad2 and --color-accent #7170ff, which is what a designer would call Linear's brand colour"
+  },
+  "vercel.com": {
+    "mode": "light", "background": "#fafafa", "foreground": "#171717", "primary": "#171717",
+    "source": "bg: body #fafafa (--ds-background-200); fg: headline ink rgb(23,23,23); primary: 'Sign Up' / 'Deploy now' fill #171717 (monochrome site)"
+  },
+  "github.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#000000", "primary": "#08872b",
+    "source": "bg: white hero canvas (--bgColor-default #fff); fg: headline ink #000; primary: hero CTA 'Sign up for GitHub' fill #08872b (--brand-color-text-emphasized; header 'Sign up' is black but secondary)"
+  },
+  "tailwindcss.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#030712", "primary": "#000000",
+    "alternatives": { "primary": ["#38bdf8"] },
+    "source": "bg: white; fg: headline gray-950 lab(1.9 0.28 -5.49) = #030712 (body copy gray-600 is muted); primary: 'Get started' fill #000",
+    "why_alternatives": "CTA is black; Tailwind's brand sky (#38bdf8, the logo, and sky inline-code highlights) is a fair answer too"
+  },
+  "ui.shadcn.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#000000", "primary": "#000000",
+    "source": "site vars --background lab(100% 0 0), --foreground lab(0% 0 0), --primary lab(0% 0 0); 'Get Started' fill lab(0 0 0)"
+  },
+  "notion.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#0d0d0d", "primary": "#000000",
+    "source": "bg: white; fg: headline/body colour rgba(0,0,0,.95) over white = #0d0d0d; primary: 'Get Notion free' fill #000"
+  },
+  "figma.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#000000", "primary": "#000000",
+    "source": "bg: white; fg: black headline/nav ink; primary: 'Get started for free' / 'Get started' fill #000 (logo is multi-colour, no single brand hue)"
+  },
+  "airbnb.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#222222", "primary": "#da1249",
+    "alternatives": { "primary": ["#ff385c"] },
+    "source": "bg: white body below the light-grey search band; fg: headings rgb(34,34,34); primary: the search CTA's computed fill rgb(218,18,73)",
+    "why_alternatives": "Rausch #ff385c (logo) is the declared brand red; same hue as the search CTA but 0.09 apart"
+  },
+  "spotify.com": {
+    "mode": "dark", "background": "#121212", "foreground": "#ffffff", "primary": "#ffffff",
+    "alternatives": { "primary": ["#1ed760"] },
+    "source": "redirects to the open.spotify.com web player. bg: --background-base #121212; fg: --text-base #fff; primary: 'Log in' / 'Create playlist' white pill",
+    "why_alternatives": "CTA is white; the site declares its brand green --text-bright-accent #1ed760"
+  },
+  "shopify.com": {
+    "mode": "dark", "background": "#02090a", "foreground": "#ffffff", "primary": "#ffffff",
+    "alternatives": { "background": ["#000000"], "primary": ["#95bf47"] },
+    "source": "bg: dark page surface rgb(2,9,10) behind/under the hero video; fg: white headline; primary: 'Start for free' white pill",
+    "why_alternatives": "body is #000 while sections paint #02090a (0.13 apart in OKLab, visually the same near-black); CTA is white and the brand green #95bf47 appears only in the logo"
+  },
+  "apple.com": {
+    "mode": "light", "background": "#f5f5f7", "foreground": "#1d1d1f", "primary": "#0071e3",
+    "alternatives": { "background": ["#ffffff"] },
+    "source": "bg: the #f5f5f7 hero tile fills the viewport under the white nav; fg: headline rgb(29,29,31); primary: 'Learn more' fill rgb(0,113,227)",
+    "why_alternatives": "body/nav are white; the visible canvas is the grey hero tile"
+  },
+  "discord.com": {
+    "mode": "dark", "background": "#1a2081", "foreground": "#ffffff", "primary": "#5865f2",
+    "source": "bg: body rgb(26,32,129) deep blue (OKLab L 0.32: dark); fg: white headline/body; primary: blurple 'Open Discord in your browser' rgb(88,101,242) = --brand-500"
+  },
+  "supabase.com": {
+    "mode": "light", "background": "#fdfdfd", "foreground": "#030303", "primary": "#0e7e4e",
+    "source": "bg: body oklch(.995 0 0) (--background-default); fg: headline oklch(.1 0 0); primary: 'Start your project' fill oklch(.525 .12 157.5)"
+  },
+  "raycast.com": {
+    "mode": "dark", "background": "#07080a", "foreground": "#ffffff", "primary": "#e6e6e6",
+    "alternatives": { "primary": ["#ff6363"] },
+    "source": "bg: --background #07080a; fg: white headline/body; primary: 'Download' fill rgb(230,230,230)",
+    "why_alternatives": "CTA is light grey; Raycast's brand red #ff6363 shows in the logo and hero art"
+  },
+  "framer.com": {
+    "mode": "dark", "background": "#000000", "foreground": "#ffffff", "primary": "#ffffff",
+    "alternatives": { "primary": ["#0099ff"] },
+    "source": "bg: body #000; fg: white headline; primary: 'Get started for free' / 'Sign up' white fill",
+    "why_alternatives": "CTA is white; Framer's blue #0099ff is on the page (glow, rgba(0,153,255,.22) panels, links)"
+  },
+  "duolingo.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#4b4b4b", "primary": "#58cc02",
+    "source": "bg: white; fg: headline rgb(75,75,75) (grey #777 language labels are muted); primary: 'GET STARTED' feather green rgb(88,204,2)"
+  },
+  "dribbble.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#0d0c22", "primary": "#0d0c22",
+    "alternatives": { "primary": ["#ea4c89"] },
+    "source": "bg: white; fg: headline/body rgb(13,12,34); primary: 'Log in' / 'Start Your Project Brief' fill #0d0c22",
+    "why_alternatives": "CTA is near-black navy; Dribbble's brand pink #ea4c89 is on the page ('web design', search button)"
+  },
+  "zapier.com": {
+    "mode": "light", "background": "#fffefb", "foreground": "#201515", "primary": "#ff4f00",
+    "source": "bg: body rgb(255,254,251); fg: headline/body rgb(32,21,21); primary: 'Sign up' / 'Start free with email' fill rgb(255,79,0)"
+  },
+  "twitch.tv": {
+    "mode": "light", "background": "#f7f7f8", "foreground": "#0e0e10", "primary": "#9147ff",
+    "alternatives": { "background": ["#ffffff"] },
+    "source": "bg: body rgb(247,247,248) behind the content column; fg: rgb(14,14,16) headings/body; primary: 'Sign Up' fill rgb(145,71,255)",
+    "why_alternatives": "carousel card and inputs are white; either reads as the canvas"
+  },
+  "netflix.com": {
+    "mode": "dark", "background": "#000000", "foreground": "#ffffff", "primary": "#e50914",
+    "source": "bg: body #000; fg: white headline; primary: 'Get Started' / 'Sign In' fill rgb(229,9,20)"
+  },
+  "slack.com": {
+    "mode": "light", "background": "#ffffff", "foreground": "#181818", "primary": "#730394",
+    "alternatives": { "primary": ["#481a54"] },
+    "source": "bg: white; fg: headline span rgb(24,24,24); primary: 'GET STARTED' fill rgb(115,3,148)",
+    "why_alternatives": "Slack's aubergine --article-theme-primary #481a54 (app mock frame) is the classic brand colour, same hue family as the CTA"
+  }
+}

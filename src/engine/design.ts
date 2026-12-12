@@ -31,6 +31,10 @@ const MAX_COLORS = 12;
 const FG_SHARE = 0.15;
 /** Taller clickable boxes are cards/tiles, not buttons: their paint is not a CTA colour. */
 const BUTTON_MAX_H = 96;
+/** Glyph-area size factor cap: (48px / 16px)^2. */
+const VIS_MAX = 9;
+/** An on-screen ink needs at least this share of the best ink's contrast with the background. */
+const ON_SCREEN_CONTRAST = 0.5;
 /**
  * A CTA: a button-sized clickable box near what the user is looking at.
  * Buttons screens further down are often demo UI (tailwindcss.com's pink
@@ -41,9 +45,16 @@ const isButton = (s: StyleSample) => s.interactive && s.height <= BUTTON_MAX_H &
 const BRAND_VAR = /(^|-)(brand|primary|accent)(-|$)/i;
 
 type Channel = 'bg' | 'text' | 'border';
-interface Entry { rgba: RGBA; comp: RGBA; w: number; interactive: boolean; link: boolean; }
+interface Entry { rgba: RGBA; comp: RGBA; w: number; interactive: boolean; link: boolean; near?: boolean;
+  /** Text only: glyph area, textLen × (fontSize/16)². Defaults to w. */
+  vis?: number;
+}
 interface Cluster {
   rgba: RGBA; comp: RGBA; w: number; iw: number; lw: number; hasInteractive: boolean; hasLink: boolean;
+  /** Weight within two viewports of what the visitor is looking at. */
+  nw: number;
+  /** Summed Entry.vis. */
+  vw: number;
   channel: Channel; usage: number;
 }
 
@@ -64,11 +75,13 @@ function cluster(entries: Entry[], channel: Channel): Cluster[] {
   for (const e of sorted) {
     let cl = out.find(c => oklabDistance(c.comp, e.comp) <= MERGE);
     if (!cl) {
-      cl = { rgba: e.rgba, comp: e.comp, w: 0, iw: 0, lw: 0, hasInteractive: false, hasLink: false, channel, usage: 0 };
+      cl = { rgba: e.rgba, comp: e.comp, w: 0, iw: 0, lw: 0, nw: 0, vw: 0, hasInteractive: false, hasLink: false, channel, usage: 0 };
       out.push(cl);
       members.set(cl, new Map());
     }
     cl.w += e.w;
+    if (e.near !== false) cl.nw += e.w;
+    cl.vw += e.vis ?? e.w;
     if (e.interactive) { cl.iw += e.w; cl.hasInteractive = true; }
     if (e.link) { cl.lw += e.w; cl.hasLink = true; }
     const ms = members.get(cl)!;
@@ -84,7 +97,7 @@ function cluster(entries: Entry[], channel: Channel): Cluster[] {
         && darkNeutralPair(h.comp, c.comp) && oklabDistance(h.comp, c.comp) <= MERGE_DARK)
       .reduce<Cluster | undefined>((m, h) => (!m || h.w > m.w ? h : m), undefined);
     if (!host) continue;
-    host.w += c.w; host.iw += c.iw; host.lw += c.lw;
+    host.w += c.w; host.iw += c.iw; host.lw += c.lw; host.nw += c.nw; host.vw += c.vw;
     host.hasInteractive ||= c.hasInteractive; host.hasLink ||= c.hasLink;
     const hm = members.get(host)!;
     for (const [k, m] of members.get(c)!) {
@@ -134,7 +147,8 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   for (const p of parsed) {
     if (p.bg) bgE.push({ rgba: p.bg, comp: compositeOverWhite(p.bg), w: p.s.area, interactive: isButton(p.s), link: p.link });
   }
-  const bgs = cluster(bgE, 'bg');
+  // Grouped over white first, only to find the page background.
+  const bgs0 = cluster(bgE, 'bg');
 
   const WHITE: RGBA = { r: 255, g: 255, b: 255, a: 1 };
   const BLACK: RGBA = { r: 0, g: 0, b: 0, a: 1 };
@@ -146,15 +160,19 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   const byUsage = (cs: Cluster[]) => [...cs].sort((a, b) => b.usage - a.usage || b.w - a.w);
 
   // background
-  const bgC = heaviest(bgs);
+  const bgC = heaviest(bgs0);
   const background: Pick = bgC ? { rgba: bgC.comp, usage: bgC.usage } : { rgba: WHITE, usage: 0 };
   const bgComp = bgC ? bgC.comp : WHITE;
-  // Every other color is resolved against the page background so translucency is not lost.
+  // Every other color is resolved against the page background so translucency
+  // is not lost, and surfaces are regrouped as they show on it: over white, a
+  // 10% white tint is white, so framer.com's nav pills joined its white CTAs
+  // and, being heavier, renamed them #1a1a1a on its black page.
+  const bgs = cluster(bgE.map(e => ({ ...e, comp: over(e.rgba, bgComp) })), 'bg');
   for (const c of bgs) c.comp = over(c.rgba, bgComp);
   const textE: Entry[] = [], borderE: Entry[] = [];
   for (const p of parsed) {
     const s = p.s;
-    if (p.fg) textE.push({ rgba: p.fg, comp: over(p.fg, bgComp), w: s.textLen, interactive: s.interactive, link: p.link && s.nearViewport !== false });
+    if (p.fg) textE.push({ rgba: p.fg, comp: over(p.fg, bgComp), w: s.textLen, interactive: s.interactive, link: p.link && s.nearViewport !== false, near: s.nearViewport, vis: s.nearViewport === false ? 0 : s.textLen * Math.min((s.fontSize / 16) ** 2, VIS_MAX) });
     if (p.bd) borderE.push({ rgba: p.bd, comp: over(p.bd, bgComp), w: 2 * (s.width + s.height), interactive: s.interactive, link: p.link });
   }
   const texts = cluster(textE, 'text');
@@ -167,8 +185,25 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   // foreground: the strongest neutral ink that carries real weight. Body copy
   // is often a softer grey that outweighs the primary ink (headings, nav);
   // that grey is muted-foreground, not foreground.
+  // An ink qualifies by characters or by the area its glyphs cover: a 32px
+  // headline inks 4x what body copy does per character (duolingo.com: #4b4b4b
+  // headline vs 14x the characters of #777 labels). An ink only found screens
+  // further down doesn't outrank one the visitor sees for being darker
+  // (slack.com: #000 below the fold vs #181818 copy).
+  // Glyph area counts only on screen and is capped at a 48px size, so an
+  // oversized footer wordmark can't price real headline ink out. (Every ink
+  // sets that bar, brand colours too: with only neutrals setting it, a page
+  // whose body ink is chromatic, like stripe.com's navy, would let 18
+  // characters of white button text qualify.)
+  // An on-screen ink must also read against the page: white hero text on a
+  // light page is on screen, but it is not the page's foreground.
   const textTop = heaviest(texts);
-  const inks = texts.filter(c => textTop && c.w >= FG_SHARE * textTop.w && !isChromatic(c.comp));
+  const visTop = texts.reduce((m, c) => Math.max(m, c.vw), 0);
+  const substantial = texts.filter(c => textTop && (c.w >= FG_SHARE * textTop.w || c.vw >= FG_SHARE * visTop) && !isChromatic(c.comp));
+  const contrast = (c: Cluster) => Math.abs(lightness(c.comp) - bgL);
+  const maxContrast = substantial.reduce((m, c) => Math.max(m, contrast(c)), 0);
+  const onScreen = substantial.filter(c => c.nw > 0 && contrast(c) >= ON_SCREEN_CONTRAST * maxContrast);
+  const inks = onScreen.length ? onScreen : substantial;
   const fgC = inks.reduce<Cluster | undefined>(
     (m, c) => (!m || Math.abs(lightness(c.comp) - bgL) > Math.abs(lightness(m.comp) - bgL) ? c : m), undefined,
   ) ?? textTop;

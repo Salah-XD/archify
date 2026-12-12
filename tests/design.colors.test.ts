@@ -190,6 +190,79 @@ describe('inferColors', () => {
     expect(by(colors, 'muted-foreground').value).toBe('#50617a');
   });
 
+  // slack.com (captured 2026-12-12): the hero headline and copy are #181818;
+  // pure #000 (1362 chars) only appears screens further down. An ink the
+  // visitor can't see doesn't outrank the one on screen for being darker.
+  it('foreground is an ink on screen when one qualifies (slack.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 5124128 }),
+      sample({ tag: 'span', color: 'rgb(24, 24, 24)', textLen: 46, nearViewport: true }),
+      sample({ tag: 'div', color: 'rgb(24, 24, 24)', textLen: 2450, nearViewport: false }),
+      sample({ tag: 'div', color: 'rgb(0, 0, 0)', textLen: 1362, nearViewport: false }),
+      sample({ tag: 'p', color: 'rgb(92, 92, 92)', textLen: 1013, nearViewport: false }),
+    ]));
+    expect(by(colors, 'foreground').value).toBe('#181818');
+  });
+
+  // duolingo.com (captured 2026-12-12): the only dark ink on screen is the
+  // 32px headline #4b4b4b (77 chars); #777 labels and footer copy at 15–17px
+  // have 14x the characters. By glyph area the headline is a fifth of the
+  // grey, so it counts as a substantial ink.
+  it('a large headline ink qualifies as foreground by the area it inks (duolingo.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 3126080 }),
+      sample({ tag: 'p', color: 'rgb(119, 119, 119)', fontSize: 17, textLen: 623, nearViewport: false }),
+      sample({ tag: 'span', color: 'rgb(119, 119, 119)', fontSize: 15, textLen: 327 }),
+      sample({ tag: 'span', color: 'rgb(119, 119, 119)', fontSize: 17, textLen: 155 }),
+      sample({ tag: 'h1', color: 'rgb(75, 75, 75)', fontSize: 32, textLen: 53 }),
+      sample({ tag: 'span', color: 'rgb(75, 75, 75)', fontSize: 14, textLen: 24, nearViewport: false }),
+    ]));
+    expect(by(colors, 'foreground').value).toBe('#4b4b4b');
+    expect(by(colors, 'muted-foreground').value).toBe('#777777');
+  });
+
+  // A light page with a dark hero: the only ink on screen is the hero's white
+  // text. Being on screen doesn't make an ink that vanishes against the page
+  // the foreground; the dark body copy further down still is.
+  it('white hero text on a light page is not the foreground', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 5e6 }),
+      sample({ tag: 'h1', color: '#ffffff', fontSize: 48, textLen: 60 }),
+      sample({ tag: 'p', color: '#ffffff', textLen: 300 }),
+      sample({ tag: 'p', color: '#222222', textLen: 2000, nearViewport: false }),
+    ]));
+    expect(by(colors, 'foreground').value).toBe('#222222');
+  });
+
+  // The duolingo.com headline case, plus an oversized wordmark: off screen in
+  // the footer, or on screen in brand colour at 300px. Neither may raise the
+  // glyph-area bar past the real headline ink.
+  it('an oversized wordmark does not price the headline ink out', () => {
+    const base = [
+      sample({ backgroundColor: '#ffffff', area: 3126080 }),
+      sample({ tag: 'span', color: 'rgb(119, 119, 119)', fontSize: 15, textLen: 327 }),
+      sample({ tag: 'span', color: 'rgb(119, 119, 119)', fontSize: 17, textLen: 155 }),
+      sample({ tag: 'h1', color: 'rgb(75, 75, 75)', fontSize: 32, textLen: 53 }),
+    ];
+    const footer = inferColors(result([...base, sample({ tag: 'span', color: '#111111', fontSize: 300, textLen: 8, nearViewport: false })]));
+    expect(by(footer.colors, 'foreground').value).toBe('#4b4b4b');
+    const hero = inferColors(result([...base, sample({ tag: 'span', color: '#58cc02', fontSize: 300, textLen: 8 })]));
+    expect(by(hero.colors, 'foreground').value).toBe('#4b4b4b');
+  });
+
+  // framer.com (captured 2026-12-13): white CTAs on black, plus nav pills
+  // tinted rgba(255,255,255,.1) with 8x their area. Over white the tint is
+  // white too; on the black page it is #1a1a1a and must not rename the CTAs.
+  it('a translucent tint does not join the opaque colour it only matches over white (framer.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ tag: 'body', backgroundColor: '#000000', color: '#ffffff', area: 4e6, textLen: 900 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(255, 255, 255)', color: '#000000', area: 5042, height: 34, textLen: 20 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(255, 255, 255)', color: '#000000', area: 1970, height: 30, textLen: 7 }),
+      sample({ tag: 'div', backgroundColor: 'rgba(255, 255, 255, 0.1)', area: 59415 }),
+    ]));
+    expect(by(colors, 'primary').value).toBe('#ffffff');
+  });
+
   it('a stray high-contrast label does not displace the body ink', () => {
     const { colors } = inferColors(result([
       sample({ backgroundColor: '#ffffff', area: 1e6 }),
