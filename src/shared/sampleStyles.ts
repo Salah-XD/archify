@@ -9,6 +9,26 @@ const px = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/**
+ * Some clickables paint their fill on a pseudo-element, not themselves
+ * (duolingo.com's GET STARTED: a transparent <a> over `::before { inset: 0 }`).
+ * Only a visible pseudo-element covering at least half the box counts; small
+ * ones are icons, and opacity-0 ones are hover layers.
+ */
+function pseudoFill(el: Element, w: number, h: number): string | null {
+  const win = el.ownerDocument.defaultView;
+  if (!win) return null;
+  for (const which of ['::before', '::after']) {
+    const ps = win.getComputedStyle(el, which);
+    if (!ps.content || ps.content === 'none' || ps.content === 'normal') continue;
+    if (ps.display === 'none' || ps.visibility === 'hidden' || ps.opacity === '0') continue;
+    const c = parseCssColor(ps.backgroundColor);
+    if (!c || c.a === 0) continue;
+    if (px(ps.width) * px(ps.height) >= 0.5 * w * h) return ps.backgroundColor;
+  }
+  return null;
+}
+
 function sampleOne(el: Element, cs: CSSStyleDeclaration, w: number, h: number, iw: number, ih: number, nearViewport: boolean): StyleSample {
   let textLen = 0;
   for (let n = el.firstChild; n; n = n.nextSibling) {
@@ -26,15 +46,18 @@ function sampleOne(el: Element, cs: CSSStyleDeclaration, w: number, h: number, i
     const n = px(v);
     if (n > 0) spacing.push(n);
   }
+  const interactive = el.matches(INTERACTIVE);
+  let backgroundColor = cs.backgroundColor;
+  if (interactive && parseCssColor(backgroundColor)?.a === 0) backgroundColor = pseudoFill(el, w, h) ?? backgroundColor;
   return {
     tag: el.tagName.toLowerCase(),
     area: Math.min(w, iw) * Math.min(h, ih * 3),
     textLen,
-    interactive: el.matches(INTERACTIVE),
+    interactive,
     width: w,
     height: h,
     color: cs.color,
-    backgroundColor: cs.backgroundColor,
+    backgroundColor,
     borderColor: px(cs.borderTopWidth) > 0 ? cs.borderTopColor : null,
     fontFamily: cs.fontFamily,
     fontSize: px(cs.fontSize),

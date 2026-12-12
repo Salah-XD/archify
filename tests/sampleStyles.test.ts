@@ -115,6 +115,41 @@ describe('sampleStyles', () => {
 
   // tailwindcss.com (captured 2026-12-12): the hero CTA is black at y=577; a
   // pink demo button ("Check availability") sits at y=3755, five screens down.
+  // duolingo.com (captured 2026-12-12): GET STARTED is an <a> with a
+  // transparent background; its green is an absolutely positioned
+  // `::before { content: ""; inset: 0 }` (330×46, rgb(88, 204, 2)). jsdom
+  // doesn't compute pseudo-elements, so they are stubbed with Chrome's values.
+  it("reads a clickable's fill from a pseudo-element that covers it", () => {
+    document.body.innerHTML =
+      '<a href="/a" data-t="cta" data-w="330" data-h="46">Get started</a>' +
+      '<a href="/b" data-t="icon" data-w="120" data-h="40">Next</a>' +
+      '<a href="/c" data-t="hover" data-w="120" data-h="40">Hover</a>' +
+      '<div data-t="plain" data-w="330" data-h="46"></div>';
+    const pseudo: Record<string, Partial<CSSStyleDeclaration>> = {
+      'cta::before': { content: '""', display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgb(88, 204, 2)', width: '330px', height: '46px' },
+      // a 16px chevron drawn with a background is decoration, not the fill
+      'icon::after': { content: '""', display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgb(255, 0, 0)', width: '16px', height: '16px' },
+      // a hover layer that is invisible at rest
+      'hover::before': { content: '""', display: 'block', visibility: 'visible', opacity: '0', backgroundColor: 'rgb(0, 0, 255)', width: '120px', height: '40px' },
+      'plain::before': { content: '""', display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgb(0, 128, 0)', width: '330px', height: '46px' },
+    };
+    const real = window.getComputedStyle.bind(window);
+    const none = { content: 'none', display: 'inline', visibility: 'visible', opacity: '1', backgroundColor: 'rgba(0, 0, 0, 0)', width: 'auto', height: 'auto' };
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, p?: string | null) => {
+      if (!p) return real(el);
+      return { ...none, ...pseudo[`${el.getAttribute('data-t')}${p}`] } as CSSStyleDeclaration;
+    });
+    const bg = (t: string) => {
+      const els = [document.documentElement, document.body, ...document.body.querySelectorAll('*')];
+      return sampleStyles().samples[els.findIndex(e => e.getAttribute('data-t') === t)].backgroundColor;
+    };
+    expect(bg('cta')).toBe('rgb(88, 204, 2)');
+    expect(parseCssColor(bg('icon'))!.a).toBe(0);
+    expect(parseCssColor(bg('hover'))!.a).toBe(0);
+    // only clickables are read this way (a card's ::before is usually art)
+    expect(parseCssColor(bg('plain'))!.a).toBe(0);
+  });
+
   it('marks whether an element is near the viewport', () => {
     document.body.innerHTML =
       '<a href="#" data-top="577" style="background-color: rgb(0, 0, 0)">Get started</a>' +
