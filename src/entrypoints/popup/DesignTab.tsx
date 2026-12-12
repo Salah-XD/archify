@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DesignSystem, StyleSampleResult } from '../../engine/types';
+import type { SamplerFailure } from '../../shared/sampleStyles';
 import { inferDesignSystem } from '../../engine/design';
-import { exportDesign, pasteTarget, type DesignFormat } from '../../engine/designExport';
+import { exportDesign, pasteHint, type DesignFormat } from '../../engine/designExport';
 import { getDesignFormat, setDesignFormat } from '../../shared/settings';
 import { toDesignState, shortRole, fmtPx, type DesignState } from './designState';
 import { drawDesignCard, exportCard } from './share';
@@ -32,7 +33,7 @@ export function DesignTab({ tabId, host, url }: { tabId: number; host: string; u
     let hold: ReturnType<typeof setTimeout> | undefined;
     const t0 = performance.now();
     getDesignFormat().then((f) => { if (live) setFormat(f); }).catch(() => {});
-    askTab<StyleSampleResult>(tabId, url, 'archify:getDesign').then((r) => {
+    askTab<StyleSampleResult | SamplerFailure>(tabId, url, 'archify:getDesign').then((r) => {
       if (!live) return;
       const next = toDesignState(r, inferDesignSystem);
       hold = setTimeout(() => { if (live) setState(next); }, Math.max(0, MIN_MEASURE_MS - (performance.now() - t0)));
@@ -278,7 +279,7 @@ function DesignBody({ ds }: { ds: DesignSystem }) {
                   const id = `radius:${r.name}`;
                   return (
                     <Specimen key={r.name} id={id} cls="radius-specimen" title={`radius ${r.name} · ${fmtPx(r.px)}px`}
-                      onCopy={() => void copy(id, `${r.px}px`)} m={at(id)}
+                      onCopy={() => void copy(id, r.name === 'full' ? '9999px' : `${r.px}px`)} m={at(id)}
                       caption={r.name === 'full' ? 'full' : <>{r.name} <span className="text-muted/70">{fmtPx(r.px)}</span></>}>
                       <span className="block h-5 w-7 border border-ink/60 bg-paper-2" style={{ borderRadius: Math.min(r.px, 10) }} />
                     </Specimen>
@@ -390,7 +391,7 @@ function ActionRow({ ds, host, format, onFormat }: {
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(exportDesign(ds, format, host));
-      show(`✓ copied — paste into ${pasteTarget(format)}`, true);
+      show(`✓ copied — ${pasteHint(format)}`, true);
     } catch { show('copy failed', false); }
   };
 
@@ -439,20 +440,23 @@ function ActionRow({ ds, host, format, onFormat }: {
           className="copy-code min-w-0 flex-1 truncate border border-ink bg-ink px-2 py-1 font-semibold tracking-[0.12em] text-paper hover:border-redline hover:bg-redline"
         >
           COPY CODE
-          {flash && (
-            // Positioned against the row (not the button), so it spans the format control too.
+        </button>
+        {flash && (
+          // A sibling of the button (not a child) so clicks aimed at the format control
+          // underneath aren't bubbled into COPY CODE; pointer-events-none keeps it clickable.
+          // Positioned against the row, so it spans the format control too.
             <span
               key={flash.n}
               aria-live="polite"
-              className={`absolute inset-0 flex items-center overflow-hidden px-2 font-normal tracking-wide text-paper ${
+              data-testid="copy-flash"
+              className={`pointer-events-none absolute inset-0 flex items-center overflow-hidden px-2 font-normal tracking-wide text-paper ${
                 flash.ok ? 'bg-ink' : 'bg-redline'
               } ${flash.out ? 'arch-wipe-out' : 'arch-wipe-in'}`}
             >
               <span className="arch-fade min-w-0 truncate" style={delay(110)}>{flash.text}</span>
               {flash.ok && <span aria-hidden className="arch-underline absolute inset-x-0 bottom-0 h-px bg-redline" style={delay(150)} />}
             </span>
-          )}
-        </button>
+        )}
       </div>
       <div className="design-actions-secondary mt-1.5 flex items-center gap-1.5">
         <button

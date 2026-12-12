@@ -126,7 +126,7 @@ test('COPY CODE copies Tailwind v4 tokens', async () => {
     const [code] = await copied(popup);
     expect(code.startsWith('/* Design tokens inferred from 127.0.0.1')).toBe(true);
     expect(code).toContain('--color-primary: #635bff;');
-    await expect(popup.locator('.copy-code')).toContainText('paste into globals.css');
+    await expect(popup.getByTestId('copy-flash')).toContainText('paste into globals.css');
   });
 });
 
@@ -148,6 +148,22 @@ test('shadcn format is remembered', async () => {
     await expect.poll(async () => (await copied(popup)).length).toBeGreaterThan(0);
     const [code] = await copied(popup);
     expect(code).toContain('--primary: oklch(');
+  });
+});
+
+test('format can be switched right after copying', async () => {
+  await withDesignPopup(async ({ openPopup }) => {
+    const popup = await openPopup();
+    await openDesign(popup);
+    await popup.locator('.copy-code').click();
+    await expect.poll(async () => (await copied(popup)).length).toBe(1);
+    // The confirmation flash covers the row; the format control must still take the click.
+    await popup.locator('[data-format="shadcn"]').click();
+    await expect(popup.locator('[data-format="shadcn"]')).toHaveAttribute('aria-pressed', 'true');
+    await popup.locator('.copy-code').click();
+    await expect.poll(async () => (await copied(popup)).length).toBe(2);
+    const all = await copied(popup);
+    expect(all[all.length - 1]).toContain('--primary: oklch(');
   });
 });
 
