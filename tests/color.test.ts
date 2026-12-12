@@ -92,3 +92,10 @@ describe('color', () => {
     expect(chroma(p('#635bff'))).toBeGreaterThan(0.1);
   });
 });
+
+describe('hsl negative hue', () => {
+  it('hsl(-90 …) equals hsl(270 …)', () => {
+    expect(p('hsl(-90 60% 50%)')).toEqual(p('hsl(270 60% 50%)'));
+    expect(p('hsl(-450 60% 50%)')).toEqual(p('hsl(270 60% 50%)'));
+  });
+});

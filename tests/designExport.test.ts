@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { exportDesign, pasteTarget, SHADCN_VARS, type DesignFormat } from '../src/engine/designExport';
+import { exportDesign, pasteTarget, pasteHint, SHADCN_VARS, type DesignFormat } from '../src/engine/designExport';
 import { inferDesignSystem } from '../src/engine/design';
 import type { DesignSystem } from '../src/engine/types';
 
@@ -182,5 +182,61 @@ describe('pasteTarget', () => {
     expect(pasteTarget('shadcn')).toBe('globals.css');
     expect(pasteTarget('tailwind3')).toBe('tailwind.config.js');
     expect(pasteTarget('css')).toBe('your stylesheet');
+  });
+});
+
+describe('font stacks', () => {
+  const withFont = (stack: string, role: 'sans' | 'serif' | 'mono' = 'sans') => {
+    const ds = fixture();
+    ds.fonts = [{ role, family: 'X', stack, usage: 90 }];
+    return ds;
+  };
+  const stackOf = (out: string, f: DesignFormat) => {
+    if (f === 'tailwind3') return /"sans":\s*\[([^\]]*)\]/.exec(out)?.[1].replace(/\s+/g, ' ').trim();
+    return varOf(out, 'font-sans');
+  };
+  it('maps next/font hashed families and always ends in the generic', () => {
+    const ds = withFont("'__Inter_aaf875', '__Inter_Fallback_aaf875'");
+    for (const f of FORMATS.filter((x) => x !== 'shadcn')) {
+      const out = exportDesign(ds, f, 'x.com');
+      expect(out, f).not.toContain('__');
+      const st = stackOf(out, f)!;
+      expect(st, f).toContain('Inter');
+      expect(st.replace(/"/g, '').trim().endsWith('sans-serif'), f).toBe(true);
+    }
+  });
+  it('uses the role generic for serif and mono', () => {
+    const ser = exportDesign(withFont('Lora', 'serif'), 'css', 'x.com');
+    expect(varOf(ser, 'font-serif')).toBe('Lora, serif');
+    expect(varOf(exportDesign(withFont('Fira Code', 'mono'), 'css', 'x.com'), 'font-mono')).toBe('Fira Code, monospace');
+  });
+  it('does not double-append when a generic exists', () => {
+    for (const f of FORMATS.filter((x) => x !== 'shadcn')) {
+      const out = exportDesign(withFont('"Inter", system-ui, sans-serif'), f, 'x.com');
+      expect((out.match(/sans-serif/g) ?? []).length, f).toBe(1);
+    }
+  });
+});
+
+describe('radius full', () => {
+  it('is always 9999px regardless of the measured value', () => {
+    const ds = fixture();
+    ds.radii = [{ name: 'md', px: 8, usage: 10 }, { name: 'full', px: 20, usage: 3 }];
+    for (const f of FORMATS.filter((x) => x !== 'shadcn')) {
+      const out = exportDesign(ds, f, 'x.com');
+      expect(out, f).toMatch(/(--radius-full:|"full":)\s*"?9999px/);
+      expect(out, f).not.toMatch(/full[^\n]*\b20px/);
+    }
+  });
+});
+
+describe('tailwind3 merge guidance', () => {
+  it('the copy hint says merge for v3 and paste otherwise', () => {
+    expect(pasteHint('tailwind3')).toBe('merge into tailwind.config.js');
+    expect(pasteHint('shadcn')).toBe('paste into globals.css');
+  });
+  it('tells the user to merge, right after the header', () => {
+    const lines = exportDesign(fixture(), 'tailwind3', 'x.com').split('\n');
+    expect(lines[1]).toBe('/* Merge theme.extend into your existing tailwind.config — keep your content and plugins. */');
   });
 });

@@ -465,3 +465,25 @@ describe('inferColors', () => {
     expect(near.map(c => `${c.role} ${c.value}`)).toEqual([]);
   });
 });
+
+describe('review fixes', () => {
+  it('primary-foreground is the composited colour, not the raw translucent one', () => {
+    const { colors } = inferColors(result([
+      sample({ tag: 'body', backgroundColor: '#ffffff', area: 1e6, color: '#0a2540', textLen: 5000 }),
+      sample({ tag: 'button', interactive: true, backgroundColor: '#635bff', color: 'rgba(255, 255, 255, 0.5)', area: 4000, textLen: 40 }),
+    ]));
+    const pf = by(colors, 'primary-foreground').value;
+    expect(pf).toMatch(/^#[0-9a-f]{6}$/);
+    expect(pf).not.toBe('#ffffff');
+  });
+
+  it('muted-foreground is never a chromatic text colour', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 1e6 }),
+      sample({ color: '#0a0a0a', textLen: 3000 }),
+      sample({ color: '#16a34a', textLen: 1500 }),
+    ]));
+    const mf = by(colors, 'muted-foreground');
+    if (mf) expect(mf.value).not.toBe('#16a34a');
+  });
+});

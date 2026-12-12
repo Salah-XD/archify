@@ -249,7 +249,8 @@ export function parseCssColor(input: string): RGBA | null {
     case 'hsl':
     case 'hsla': {
       if (args.length !== 3) return null;
-      const H = hue(args[0]);
+      const H0 = hue(args[0]);
+      const H = H0 === null ? null : ((H0 % 360) + 360) % 360;
       const S = chan(args[1], 100);
       const L = chan(args[2], 100);
       if (H === null || S === null || L === null) return null;

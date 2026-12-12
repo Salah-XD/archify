@@ -1,5 +1,6 @@
 // Serialises a DesignSystem into paste-ready snippets (Tailwind v4 / shadcn / Tailwind v3 / CSS).
 import type { DesignSystem, ColorToken } from './types';
+import { exportFamilies, type FontRole } from './fontStack';
 import { parseCssColor, chroma, lightness, oklchHue, toOklchString } from './color';
 
 export type DesignFormat = 'tailwind4' | 'shadcn' | 'tailwind3' | 'css';
@@ -15,6 +16,11 @@ export function pasteTarget(format: DesignFormat): string {
   }
 }
 
+/** Copy-confirmation guidance: v3 output is a whole config, so it must be merged, never pasted over one. */
+export function pasteHint(format: DesignFormat): string {
+  return `${format === 'tailwind3' ? 'merge into' : 'paste into'} ${pasteTarget(format)}`;
+}
+
 // ---------- sanitisers ----------
 
 /** Text safe to embed inside a /* … *\/ comment. */
@@ -25,7 +31,8 @@ const cssValue = (s: string) => String(s).replace(/[;{}\r\n]+/g, ' ').replace(/\
 const ident = (s: string) => String(s).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'x';
 
 const px = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(2))}px`;
-const radiusPx = (n: number) => (n >= 9999 ? '9999px' : px(n));
+// `full` is always 9999px: a measured pill (e.g. 20px) would override Tailwind's rounded-full.
+const radiusPx = (name: string, n: number) => (name === 'full' ? '9999px' : px(n));
 
 const header = (ds: DesignSystem, host: string) =>
   `/* Design tokens inferred from ${commentSafe(host)} by Archify — sampled from ${ds.meta.sampled} elements, not the site's source. */`;
@@ -64,35 +71,20 @@ function cssRhythm(ds: DesignSystem, indent: string): string[] {
 
 // ---------- font stacks ----------
 
-function splitStack(stack: string): string[] {
-  const out: string[] = [];
-  let cur = '';
-  let q: string | null = null;
-  for (const ch of stack) {
-    if (q) { cur += ch; if (ch === q) q = null; }
-    else if (ch === '"' || ch === "'") { q = ch; cur += ch; }
-    else if (ch === ',') { out.push(cur.trim()); cur = ''; }
-    else cur += ch;
-  }
-  out.push(cur.trim());
-  return out.filter(Boolean);
-}
-
+const fontStack = (f: { role: string; stack: string }) => exportFamilies(f.stack, f.role as FontRole);
 const SIMPLE_FAMILY = /^[A-Za-z_-][\w-]*( [A-Za-z_-][\w-]*)*$/;
-function families(stack: string): string[] {
-  return splitStack(stack).map((f) => {
-    const bare = f.replace(/^(["'])(.*)\1$/, '$2');
-    return SIMPLE_FAMILY.test(bare) ? bare : `"${bare.replace(/"/g, '')}"`;
-  });
-}
+const normFamily = (f: string) => {
+  const bare = f.replace(/^(["'])(.*)\1$/, '$2');
+  return SIMPLE_FAMILY.test(bare) ? bare : `"${bare.replace(/"/g, '')}"`;
+};
 
 // ---------- tailwind4 / css ----------
 
 function tokenDecls(ds: DesignSystem): string[] {
   const d: string[] = [];
   for (const c of ds.colors) d.push(`--color-${ident(c.role)}: ${cssValue(c.value)};`);
-  for (const f of ds.fonts) d.push(`--font-${ident(f.role)}: ${cssValue(f.stack)};`);
-  for (const r of ds.radii) d.push(`--radius-${ident(r.name)}: ${radiusPx(r.px)};`);
+  for (const f of ds.fonts) d.push(`--font-${ident(f.role)}: ${cssValue(fontStack(f).join(', '))};`);
+  for (const r of ds.radii) d.push(`--radius-${ident(r.name)}: ${radiusPx(r.name, r.px)};`);
   for (const s of ds.shadows) d.push(`--shadow-${ident(s.name)}: ${cssValue(s.value)};`);
   return d;
 }
@@ -197,9 +189,9 @@ function exportTailwind3(ds: DesignSystem): string {
   const colors: Record<string, string> = {};
   for (const c of ds.colors) colors[ident(c.role)] = c.value;
   const fontFamily: Record<string, string[]> = {};
-  for (const f of ds.fonts) fontFamily[ident(f.role)] = families(f.stack);
+  for (const f of ds.fonts) fontFamily[ident(f.role)] = fontStack(f).map(normFamily);
   const borderRadius: Record<string, string> = {};
-  for (const r of ds.radii) borderRadius[ident(r.name)] = radiusPx(r.px);
+  for (const r of ds.radii) borderRadius[ident(r.name)] = radiusPx(r.name, r.px);
   const boxShadow: Record<string, string> = {};
   for (const s of ds.shadows) boxShadow[ident(s.name)] = cssValue(s.value);
   const obj = (o: Record<string, unknown>) =>
@@ -217,6 +209,7 @@ function exportTailwind3(ds: DesignSystem): string {
     extra.push(commented(SPACING_HEADING, ['spacing: {', ...sp, '},'], '      '));
   }
   return [
+    '/* Merge theme.extend into your existing tailwind.config — keep your content and plugins. */',
     'module.exports = {',
     '  theme: {',
     '    extend: {',

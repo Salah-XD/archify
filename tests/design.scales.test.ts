@@ -39,6 +39,13 @@ describe('inferFonts', () => {
     expect(fonts[0].usage).toBeCloseTo(0.9);
   });
 
+  it('maps next/font hashed families to readable names and drops the fallback', () => {
+    const fonts = inferFonts([sample({ fontFamily: "'__Inter_aaf875', '__Inter_Fallback_aaf875'", textLen: 100 })]);
+    expect(fonts[0].family).toBe('Inter');
+    expect(fonts[0].stack).toBe('Inter');
+    expect(inferFonts([sample({ fontFamily: '__GeistSans_abc123, sans-serif', textLen: 5 })])[0].family).toBe('GeistSans');
+  });
+
   it('detects mono by family name', () => {
     expect(inferFonts([sample({ fontFamily: 'Consolas, Menlo', textLen: 5 })])[0].role).toBe('mono');
   });

@@ -3,6 +3,8 @@ import {
   type RGBA, parseCssColor, toHex, toOklchString, oklabDistance, chroma, lightness, compositeOverWhite, relativeLuminance,
 } from './color';
 
+import { cleanStack, splitStack } from './fontStack';
+
 const MERGE = 0.02;
 /**
  * Near-black neutrals 0.03–0.04 apart in OKLab read as one swatch, but real
@@ -219,7 +221,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
     }
   }
   const pf = heaviest(cluster(onPrimary, 'text'));
-  if (pf) add('primary-foreground', { rgba: pf.rgba, usage: texts.find(t => near(t.rgba, pf.rgba))?.usage ?? 0 });
+  if (pf) add('primary-foreground', { rgba: pf.comp, usage: texts.find(t => near(t.rgba, pf.rgba))?.usage ?? 0 });
   else {
     // No text measured on it (labels often sit in a child span): the higher WCAG contrast.
     const y = relativeLuminance(primaryComp);
@@ -234,7 +236,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   if (mutedC) add('muted', { rgba: mutedC.comp, usage: mutedC.usage });
 
   // muted-foreground
-  const mfC = heaviest(texts.filter(c => free(c) && Math.abs(lightness(c.comp) - bgL) < fgContrast));
+  const mfC = heaviest(texts.filter(c => free(c) && !isChromatic(c.comp) && Math.abs(lightness(c.comp) - bgL) < fgContrast));
   if (mfC) add('muted-foreground', { rgba: mfC.comp, usage: mfC.usage });
 
   // border
@@ -298,14 +300,15 @@ export function inferFonts(s: StyleSample[]): FontToken[] {
   const byStack = weighted(s.map(x => ({ key: x.fontFamily, w: x.textLen })));
   for (const { key: stack, w } of byStack) {
     if (w <= 0) continue;
-    const parts = stack.split(',').map(p => p.trim().replace(/^["']|["']$/g, ''));
+    const cleaned = cleanStack(stack);
+    const parts = splitStack(cleaned).map(p => p.replace(/^["']|["']$/g, ''));
     const family = parts[0];
     if (!family) continue;
     const role: FontToken['role'] =
       parts.some(p => p.toLowerCase() === 'monospace') || /mono|code|consolas|courier/i.test(family) ? 'mono'
         : parts.some(p => p.toLowerCase() === 'serif') ? 'serif' : 'sans';
     const cur = best.get(role);
-    if (!cur || w > cur.w) best.set(role, { family, stack, w });
+    if (!cur || w > cur.w) best.set(role, { family, stack: cleaned, w });
   }
   return [...best].map(([role, f]) => ({ role, family: f.family, stack: f.stack, usage: f.w / total }))
     .sort((a, b) => b.usage - a.usage).slice(0, 3);
