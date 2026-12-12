@@ -250,6 +250,19 @@ describe('inferColors', () => {
     expect(by(hero.colors, 'foreground').value).toBe('#4b4b4b');
   });
 
+  // framer.com (captured 2026-12-13): white CTAs on black, plus nav pills
+  // tinted rgba(255,255,255,.1) with 8x their area. Over white the tint is
+  // white too; on the black page it is #1a1a1a and must not rename the CTAs.
+  it('a translucent tint does not join the opaque colour it only matches over white (framer.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ tag: 'body', backgroundColor: '#000000', color: '#ffffff', area: 4e6, textLen: 900 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(255, 255, 255)', color: '#000000', area: 5042, height: 34, textLen: 20 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(255, 255, 255)', color: '#000000', area: 1970, height: 30, textLen: 7 }),
+      sample({ tag: 'div', backgroundColor: 'rgba(255, 255, 255, 0.1)', area: 59415 }),
+    ]));
+    expect(by(colors, 'primary').value).toBe('#ffffff');
+  });
+
   it('a stray high-contrast label does not displace the body ink', () => {
     const { colors } = inferColors(result([
       sample({ backgroundColor: '#ffffff', area: 1e6 }),

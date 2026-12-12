@@ -147,7 +147,8 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   for (const p of parsed) {
     if (p.bg) bgE.push({ rgba: p.bg, comp: compositeOverWhite(p.bg), w: p.s.area, interactive: isButton(p.s), link: p.link });
   }
-  const bgs = cluster(bgE, 'bg');
+  // Grouped over white first, only to find the page background.
+  const bgs0 = cluster(bgE, 'bg');
 
   const WHITE: RGBA = { r: 255, g: 255, b: 255, a: 1 };
   const BLACK: RGBA = { r: 0, g: 0, b: 0, a: 1 };
@@ -159,10 +160,14 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   const byUsage = (cs: Cluster[]) => [...cs].sort((a, b) => b.usage - a.usage || b.w - a.w);
 
   // background
-  const bgC = heaviest(bgs);
+  const bgC = heaviest(bgs0);
   const background: Pick = bgC ? { rgba: bgC.comp, usage: bgC.usage } : { rgba: WHITE, usage: 0 };
   const bgComp = bgC ? bgC.comp : WHITE;
-  // Every other color is resolved against the page background so translucency is not lost.
+  // Every other color is resolved against the page background so translucency
+  // is not lost, and surfaces are regrouped as they show on it: over white, a
+  // 10% white tint is white, so framer.com's nav pills joined its white CTAs
+  // and, being heavier, renamed them #1a1a1a on its black page.
+  const bgs = cluster(bgE.map(e => ({ ...e, comp: over(e.rgba, bgComp) })), 'bg');
   for (const c of bgs) c.comp = over(c.rgba, bgComp);
   const textE: Entry[] = [], borderE: Entry[] = [];
   for (const p of parsed) {
