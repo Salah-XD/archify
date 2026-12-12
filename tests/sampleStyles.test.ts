@@ -113,43 +113,63 @@ describe('sampleStyles', () => {
     }
   });
 
-  // tailwindcss.com (captured 2026-12-12): the hero CTA is black at y=577; a
-  // pink demo button ("Check availability") sits at y=3755, five screens down.
   // duolingo.com (captured 2026-12-12): GET STARTED is an <a> with a
   // transparent background; its green is an absolutely positioned
   // `::before { content: ""; inset: 0 }` (330×46, rgb(88, 204, 2)). jsdom
   // doesn't compute pseudo-elements, so they are stubbed with Chrome's values.
   it("reads a clickable's fill from a pseudo-element that covers it", () => {
-    document.body.innerHTML =
-      '<a href="/a" data-t="cta" data-w="330" data-h="46">Get started</a>' +
-      '<a href="/b" data-t="icon" data-w="120" data-h="40">Next</a>' +
-      '<a href="/c" data-t="hover" data-w="120" data-h="40">Hover</a>' +
-      '<div data-t="plain" data-w="330" data-h="46"></div>';
-    const pseudo: Record<string, Partial<CSSStyleDeclaration>> = {
-      'cta::before': { content: '""', display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgb(88, 204, 2)', width: '330px', height: '46px' },
+    // Every element has a unique width: samples are looked up by it, not by order.
+    const cases: [t: string, attrs: string, p: string, style: Partial<CSSStyleDeclaration>][] = [
+      ['cta', 'data-w="330" data-h="46"', '::before', { width: '330px', height: '46px' }],
       // a 16px chevron drawn with a background is decoration, not the fill
-      'icon::after': { content: '""', display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgb(255, 0, 0)', width: '16px', height: '16px' },
+      ['icon', 'data-w="121" data-h="40"', '::after', { backgroundColor: 'rgb(255, 0, 0)', width: '16px', height: '16px' }],
       // a hover layer that is invisible at rest
-      'hover::before': { content: '""', display: 'block', visibility: 'visible', opacity: '0', backgroundColor: 'rgb(0, 0, 255)', width: '120px', height: '40px' },
-      'plain::before': { content: '""', display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgb(0, 128, 0)', width: '330px', height: '46px' },
+      ['hover', 'data-w="122" data-h="40"', '::before', { opacity: '0', width: '122px', height: '40px' }],
+      // a hover sweep parked at scaleX(0): computed width/height ignore transforms
+      ['sweep', 'data-w="123" data-h="40"', '::before', { transform: 'matrix(0, 0, 0, 1, 0, 0)', width: '123px', height: '40px' }],
+      // inset:0 resolved against a fixed ancestor: a whole-viewport menu backdrop
+      ['backdrop', 'data-w="124" data-h="40"', '::before', { backgroundColor: 'rgb(0, 0, 0)', width: '1280px', height: '800px' }],
+      // a translucent image scrim
+      ['scrim', 'data-w="125" data-h="40"', '::after', { backgroundColor: 'rgba(0, 0, 0, 0.4)', width: '125px', height: '40px' }],
+      // a gradient ring border: a solid fill masked down to its edge
+      ['ring', 'data-w="126" data-h="40"', '::before', { maskImage: 'linear-gradient(#000 0 0)', width: '126px', height: '40px' }],
+      // a tall card link: not a button, so its pseudo-element is never read
+      ['card', 'data-w="127" data-h="300"', '::before', { width: '127px', height: '300px' }],
+      // a button screens below the fold: never read either
+      ['far', `data-w="128" data-h="40" data-top="${innerHeight * 5}"`, '::before', { width: '128px', height: '40px' }],
+    ];
+    document.body.innerHTML =
+      cases.map(([t, attrs]) => `<a href="/${t}" data-t="${t}" ${attrs}>${t}</a>`).join('') +
+      // only clickables are read this way (a card's ::before is usually art)
+      '<div data-t="plain" data-w="329" data-h="46"></div>' +
+      // an element with its own fill keeps it
+      '<a href="/own" data-t="own" data-w="331" data-h="46" style="background-color: rgb(0, 0, 255)">own</a>';
+    const shown = { content: '""', display: 'block', visibility: 'visible', opacity: '1', transform: 'none', maskImage: 'none', backgroundColor: 'rgb(88, 204, 2)' };
+    const pseudo: Record<string, Partial<CSSStyleDeclaration>> = {
+      'plain::before': { ...shown, width: '329px', height: '46px' },
+      'own::before': { ...shown, width: '331px', height: '46px' },
     };
+    for (const [t, , p, style] of cases) pseudo[`${t}${p}`] = { ...shown, ...style };
     const real = window.getComputedStyle.bind(window);
-    const none = { content: 'none', display: 'inline', visibility: 'visible', opacity: '1', backgroundColor: 'rgba(0, 0, 0, 0)', width: 'auto', height: 'auto' };
+    const none = { content: 'none', display: 'inline', visibility: 'visible', opacity: '1', transform: 'none', maskImage: 'none', backgroundColor: 'rgba(0, 0, 0, 0)', width: 'auto', height: 'auto' };
+    const asked: string[] = [];
     vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, p?: string | null) => {
       if (!p) return real(el);
+      asked.push(el.getAttribute('data-t')!);
       return { ...none, ...pseudo[`${el.getAttribute('data-t')}${p}`] } as CSSStyleDeclaration;
     });
-    const bg = (t: string) => {
-      const els = [document.documentElement, document.body, ...document.body.querySelectorAll('*')];
-      return sampleStyles().samples[els.findIndex(e => e.getAttribute('data-t') === t)].backgroundColor;
-    };
-    expect(bg('cta')).toBe('rgb(88, 204, 2)');
-    expect(parseCssColor(bg('icon'))!.a).toBe(0);
-    expect(parseCssColor(bg('hover'))!.a).toBe(0);
-    // only clickables are read this way (a card's ::before is usually art)
-    expect(parseCssColor(bg('plain'))!.a).toBe(0);
+    const samples = sampleStyles().samples;
+    const bg = (w: number) => samples.find(s => s.width === w)!.backgroundColor;
+    const clear = (w: number) => parseCssColor(bg(w))!.a === 0;
+    expect(bg(330)).toBe('rgb(88, 204, 2)');
+    for (const w of [121, 122, 123, 124, 125, 126, 127, 128, 329]) expect(clear(w), `width ${w}`).toBe(true);
+    expect(bg(331)).toBe('rgb(0, 0, 255)');
+    // and the costly pseudo-element reads are skipped where they can't matter
+    for (const t of ['card', 'far', 'plain', 'own']) expect(asked).not.toContain(t);
   });
 
+  // tailwindcss.com (captured 2026-12-12): the hero CTA is black at y=577; a
+  // pink demo button ("Check availability") sits at y=3755, five screens down.
   it('marks whether an element is near the viewport', () => {
     document.body.innerHTML =
       '<a href="#" data-top="577" style="background-color: rgb(0, 0, 0)">Get started</a>' +

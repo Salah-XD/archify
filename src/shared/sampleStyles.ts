@@ -9,11 +9,17 @@ const px = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/** Taller clickables are cards/tiles; must match BUTTON_MAX_H in engine/design.ts. */
+const BUTTON_MAX_H = 96;
+
 /**
  * Some clickables paint their fill on a pseudo-element, not themselves
  * (duolingo.com's GET STARTED: a transparent <a> over `::before { inset: 0 }`).
- * Only a visible pseudo-element covering at least half the box counts; small
- * ones are icons, and opacity-0 ones are hover layers.
+ * Only a fill the visitor sees at rest counts: a mostly opaque pseudo-element
+ * about the size of the box, not transformed or masked. Smaller ones are
+ * icons; larger ones resolved against an ancestor (a fixed menu backdrop);
+ * translucent ones are image scrims; scaled-to-zero or masked ones are hover
+ * sweeps and ring borders, which computed width/height don't reveal.
  */
 function pseudoFill(el: Element, w: number, h: number): string | null {
   const win = el.ownerDocument.defaultView;
@@ -21,10 +27,12 @@ function pseudoFill(el: Element, w: number, h: number): string | null {
   for (const which of ['::before', '::after']) {
     const ps = win.getComputedStyle(el, which);
     if (!ps.content || ps.content === 'none' || ps.content === 'normal') continue;
-    if (ps.display === 'none' || ps.visibility === 'hidden' || ps.opacity === '0') continue;
+    if (ps.display === 'none' || ps.visibility === 'hidden' || parseFloat(ps.opacity) < 0.5) continue;
+    if ((ps.transform && ps.transform !== 'none') || (ps.maskImage && ps.maskImage !== 'none')) continue;
     const c = parseCssColor(ps.backgroundColor);
-    if (!c || c.a === 0) continue;
-    if (px(ps.width) * px(ps.height) >= 0.5 * w * h) return ps.backgroundColor;
+    if (!c || c.a < 0.5) continue;
+    const ratio = (px(ps.width) * px(ps.height)) / (w * h);
+    if (ratio >= 0.5 && ratio <= 1.5) return ps.backgroundColor;
   }
   return null;
 }
@@ -48,7 +56,10 @@ function sampleOne(el: Element, cs: CSSStyleDeclaration, w: number, h: number, i
   }
   const interactive = el.matches(INTERACTIVE);
   let backgroundColor = cs.backgroundColor;
-  if (interactive && parseCssColor(backgroundColor)?.a === 0) backgroundColor = pseudoFill(el, w, h) ?? backgroundColor;
+  // Only where it can matter: the engine reads clickable fills only from button-sized boxes near the viewport.
+  if (interactive && nearViewport && h <= BUTTON_MAX_H && parseCssColor(backgroundColor)?.a === 0) {
+    backgroundColor = pseudoFill(el, w, h) ?? backgroundColor;
+  }
   return {
     tag: el.tagName.toLowerCase(),
     area: Math.min(w, iw) * Math.min(h, ih * 3),
