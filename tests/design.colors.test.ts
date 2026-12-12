@@ -190,6 +190,20 @@ describe('inferColors', () => {
     expect(by(colors, 'muted-foreground').value).toBe('#50617a');
   });
 
+  // slack.com (captured 2026-12-12): the hero headline and copy are #181818;
+  // pure #000 (1362 chars) only appears screens further down. An ink the
+  // visitor can't see doesn't outrank the one on screen for being darker.
+  it('foreground is an ink on screen when one qualifies (slack.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 5124128 }),
+      sample({ tag: 'span', color: 'rgb(24, 24, 24)', textLen: 46, nearViewport: true }),
+      sample({ tag: 'div', color: 'rgb(24, 24, 24)', textLen: 2450, nearViewport: false }),
+      sample({ tag: 'div', color: 'rgb(0, 0, 0)', textLen: 1362, nearViewport: false }),
+      sample({ tag: 'p', color: 'rgb(92, 92, 92)', textLen: 1013, nearViewport: false }),
+    ]));
+    expect(by(colors, 'foreground').value).toBe('#181818');
+  });
+
   it('a stray high-contrast label does not displace the body ink', () => {
     const { colors } = inferColors(result([
       sample({ backgroundColor: '#ffffff', area: 1e6 }),

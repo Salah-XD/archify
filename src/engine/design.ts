@@ -41,9 +41,11 @@ const isButton = (s: StyleSample) => s.interactive && s.height <= BUTTON_MAX_H &
 const BRAND_VAR = /(^|-)(brand|primary|accent)(-|$)/i;
 
 type Channel = 'bg' | 'text' | 'border';
-interface Entry { rgba: RGBA; comp: RGBA; w: number; interactive: boolean; link: boolean; }
+interface Entry { rgba: RGBA; comp: RGBA; w: number; interactive: boolean; link: boolean; near?: boolean; }
 interface Cluster {
   rgba: RGBA; comp: RGBA; w: number; iw: number; lw: number; hasInteractive: boolean; hasLink: boolean;
+  /** Weight within two viewports of what the visitor is looking at. */
+  nw: number;
   channel: Channel; usage: number;
 }
 
@@ -64,11 +66,12 @@ function cluster(entries: Entry[], channel: Channel): Cluster[] {
   for (const e of sorted) {
     let cl = out.find(c => oklabDistance(c.comp, e.comp) <= MERGE);
     if (!cl) {
-      cl = { rgba: e.rgba, comp: e.comp, w: 0, iw: 0, lw: 0, hasInteractive: false, hasLink: false, channel, usage: 0 };
+      cl = { rgba: e.rgba, comp: e.comp, w: 0, iw: 0, lw: 0, nw: 0, hasInteractive: false, hasLink: false, channel, usage: 0 };
       out.push(cl);
       members.set(cl, new Map());
     }
     cl.w += e.w;
+    if (e.near !== false) cl.nw += e.w;
     if (e.interactive) { cl.iw += e.w; cl.hasInteractive = true; }
     if (e.link) { cl.lw += e.w; cl.hasLink = true; }
     const ms = members.get(cl)!;
@@ -84,7 +87,7 @@ function cluster(entries: Entry[], channel: Channel): Cluster[] {
         && darkNeutralPair(h.comp, c.comp) && oklabDistance(h.comp, c.comp) <= MERGE_DARK)
       .reduce<Cluster | undefined>((m, h) => (!m || h.w > m.w ? h : m), undefined);
     if (!host) continue;
-    host.w += c.w; host.iw += c.iw; host.lw += c.lw;
+    host.w += c.w; host.iw += c.iw; host.lw += c.lw; host.nw += c.nw;
     host.hasInteractive ||= c.hasInteractive; host.hasLink ||= c.hasLink;
     const hm = members.get(host)!;
     for (const [k, m] of members.get(c)!) {
@@ -154,7 +157,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   const textE: Entry[] = [], borderE: Entry[] = [];
   for (const p of parsed) {
     const s = p.s;
-    if (p.fg) textE.push({ rgba: p.fg, comp: over(p.fg, bgComp), w: s.textLen, interactive: s.interactive, link: p.link && s.nearViewport !== false });
+    if (p.fg) textE.push({ rgba: p.fg, comp: over(p.fg, bgComp), w: s.textLen, interactive: s.interactive, link: p.link && s.nearViewport !== false, near: s.nearViewport });
     if (p.bd) borderE.push({ rgba: p.bd, comp: over(p.bd, bgComp), w: 2 * (s.width + s.height), interactive: s.interactive, link: p.link });
   }
   const texts = cluster(textE, 'text');
@@ -167,8 +170,12 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   // foreground: the strongest neutral ink that carries real weight. Body copy
   // is often a softer grey that outweighs the primary ink (headings, nav);
   // that grey is muted-foreground, not foreground.
+  // An ink only found screens further down doesn't outrank one the visitor
+  // sees for being darker (slack.com: #000 below the fold vs #181818 copy).
   const textTop = heaviest(texts);
-  const inks = texts.filter(c => textTop && c.w >= FG_SHARE * textTop.w && !isChromatic(c.comp));
+  const substantial = texts.filter(c => textTop && c.w >= FG_SHARE * textTop.w && !isChromatic(c.comp));
+  const onScreen = substantial.filter(c => c.nw > 0);
+  const inks = onScreen.length ? onScreen : substantial;
   const fgC = inks.reduce<Cluster | undefined>(
     (m, c) => (!m || Math.abs(lightness(c.comp) - bgL) > Math.abs(lightness(m.comp) - bgL) ? c : m), undefined,
   ) ?? textTop;
