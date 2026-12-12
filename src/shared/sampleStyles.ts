@@ -168,3 +168,11 @@ export function sampleStyles(doc: Document = document, opts: { cap?: number } = 
 
   return { samples, customProps, sampled: samples.length, capped, ms: Math.round((performance.now() - t0) * 10) / 10 };
 }
+
+/** Sentinel the content script returns when sampling itself throws (distinct from "no content script"). */
+export type SamplerFailure = { error: true };
+
+export function sampleStylesSafe(doc: Document = document): StyleSampleResult | SamplerFailure {
+  try { return sampleStyles(doc); }
+  catch (e) { console.error('[archify] style sampling failed', e); return { error: true }; }
+}

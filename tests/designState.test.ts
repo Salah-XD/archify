@@ -16,4 +16,9 @@ describe('toDesignState', () => {
     expect(toDesignState({ status: 'reload', tabId: 3 }, () => { throw new Error('x'); })).toEqual({ status: 'reload', tabId: 3 });
     expect(toDesignState({ status: 'unavailable' }, () => { throw new Error('x'); })).toEqual({ status: 'unavailable' });
   });
+  it('maps the sampler-failed sentinel to error (not reload)', () => {
+    const infer = vi.fn();
+    expect(toDesignState({ status: 'ok', data: { error: true } }, infer)).toEqual({ status: 'error' });
+    expect(infer).not.toHaveBeenCalled();
+  });
 });

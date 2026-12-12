@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { sampleStyles } from '../src/shared/sampleStyles';
+import { sampleStyles, sampleStylesSafe } from '../src/shared/sampleStyles';
 import { parseCssColor, toHex } from '../src/engine/color';
 import { inferColors } from '../src/engine/design';
 
@@ -149,5 +149,17 @@ describe('sampleStyles', () => {
     } finally {
       body.removeAttribute('data-w'); body.removeAttribute('data-h'); body.removeAttribute('style');
     }
+  });
+});
+
+describe('sampleStylesSafe', () => {
+  it('returns the error sentinel when the sampler throws', () => {
+    const bad = Object.defineProperty({}, 'defaultView', { get() { throw new Error('boom'); } }) as Document;
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try { expect(sampleStylesSafe(bad)).toEqual({ error: true }); }
+    finally { spy.mockRestore(); }
+  });
+  it('passes a normal result through', () => {
+    expect('error' in sampleStylesSafe()).toBe(false);
   });
 });

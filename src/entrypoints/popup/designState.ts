@@ -1,4 +1,5 @@
 import type { DesignSystem, StyleSampleResult } from '../../engine/types';
+import type { SamplerFailure } from '../../shared/sampleStyles';
 
 export type DesignState =
   | { status: 'loading' }
@@ -8,7 +9,7 @@ export type DesignState =
   | { status: 'error' }; // the page answered but its styles couldn't be processed
 
 type Reply =
-  | { status: 'ok'; data: StyleSampleResult }
+  | { status: 'ok'; data: StyleSampleResult | SamplerFailure }
   | { status: 'unavailable' }
   | { status: 'reload'; tabId: number };
 
@@ -33,6 +34,7 @@ export function toDesignState(
   log: (e: unknown) => void = (e) => console.error('[archify] design inference failed', e),
 ): DesignState {
   if (r.status !== 'ok') return r;
+  if ('error' in r.data) return { status: 'error' }; // the sampler threw in the page; reloading would throw again
   try { return { status: 'ok', ds: infer(r.data) }; }
   catch (e) { log(e); return { status: 'error' }; }
 }

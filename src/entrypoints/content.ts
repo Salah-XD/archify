@@ -5,7 +5,7 @@ import { mountOverlay } from '../content/overlay';
 import { assembleProfile, rollupSecurity, buildScriptInventory, buildApiSurface } from '../content/profile';
 import { ALL_DOM_SELECTORS } from '../engine/techStack';
 import { shouldCarry } from '../shared/carry';
-import { sampleStyles } from '../shared/sampleStyles';
+import { sampleStylesSafe } from '../shared/sampleStyles';
 import type { InteractionFlow } from '../engine/types';
 
 export default defineContentScript({
@@ -82,7 +82,7 @@ export default defineContentScript({
     // the webextension-polyfill resolves the first listener that returns a Promise.
     browser.runtime.onMessage.addListener((msg: unknown) => {
       const type = (msg as { type?: string } | null)?.type;
-      if (type === 'archify:getDesign') return Promise.resolve(sampleStyles());
+      if (type === 'archify:getDesign') return Promise.resolve(sampleStylesSafe());
       if (type !== 'archify:getProfile') return;
       return (async () => {
         // Ask the MAIN world for a fresh globals snapshot — consent-gated analytics
