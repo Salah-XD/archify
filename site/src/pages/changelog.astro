@@ -12,9 +12,20 @@ type Block =
   | { kind: 'para'; text: string };
 
 const blocks: Block[] = [];
+// Markdown wraps a bullet or paragraph over several lines; a non-blank line
+// that isn't a heading or a new bullet continues the item before it.
+let open = false;
 for (const line of raw.split(/\r?\n/)) {
   const t = line.trim();
-  if (!t || t.startsWith('# ')) continue; // file title — the page has its own
+  if (!t) { open = false; continue; }
+  if (t.startsWith('# ')) continue; // file title — the page has its own
+  const prev = blocks[blocks.length - 1];
+  if (open && !t.startsWith('#') && !t.startsWith('- ') && (prev?.kind === 'bullets' || prev?.kind === 'para')) {
+    if (prev.kind === 'bullets') prev.items[prev.items.length - 1] += ' ' + t;
+    else prev.text += ' ' + t;
+    continue;
+  }
+  open = !t.startsWith('#');
   if (t.startsWith('## ')) {
     const text = t.slice(3);
     const version = text.split(/\s/)[0]; // "0.3.0 — 2026-07-20" → "0.3.0"

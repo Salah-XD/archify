@@ -84,6 +84,15 @@ test.describe('landing page (returning visitor)', () => {
     await expect(page.getByText('Data we collect')).toBeVisible();
   });
 
+  test('changelog keeps wrapped bullets whole and anchors each version', async ({ page }) => {
+    await page.goto('/changelog');
+    // the extension opens /changelog#<version> after a minor update
+    await expect(page.locator('h2[id="0-3-0"]')).toBeVisible();
+    // a bullet wrapped over several lines in CHANGELOG.md is one list item
+    const li = page.locator('li', { hasText: 'scaffolding left over from the initial project' });
+    await expect(li).toContainText('this release drops the permission');
+  });
+
   test('footer privacy link navigates to /privacy', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Privacy' }).first().click();

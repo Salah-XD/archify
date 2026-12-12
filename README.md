@@ -32,6 +32,7 @@ Archify exists to make that understanding faster — locally, in the browser whe
 
 - **Architecture intelligence** — hover any element for its framework, component type, library, and the real component name (on dev builds). Honest by design: it shows a confidence score and never fabricates a name on minified production code.
 - **Client-side security** — every third-party script, every outbound call, and — most importantly — which scripts can read your form and payment fields. The kind of exposure a network firewall never sees.
+- **Design system** — open the DESIGN tab for the page's colours, fonts, type scale, spacing, radii and shadows, read from what the browser renders. Copy them as a Tailwind v4 theme, shadcn/ui variables, a Tailwind v3 config or plain CSS, or export a design card.
 - **Page profile** — click the toolbar icon for a whole-page picture: the stack it's built on, where it's hosted (Vercel, Cloudflare, Netlify…), and how exposed it is.
 
 ## How it works

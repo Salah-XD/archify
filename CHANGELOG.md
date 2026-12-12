@@ -3,6 +3,29 @@
 All notable changes to Archify are documented here. Versions match the
 Chrome Web Store releases; the newest release is listed first.
 
+## 0.3.0 — 2026-12-13
+
+### Added
+
+- DESIGN tab in the toolbar popup: the design system of the page you're on,
+  read from what the browser actually renders. You get its colours in
+  shadcn-style roles (background, foreground, primary, muted, border…), its
+  fonts, type scale, weights, spacing, radii and shadows. Light or dark mode is
+  detected. Click any swatch or chip to copy its value.
+- COPY CODE: the whole system as ready-to-paste code — a Tailwind v4 theme
+  block, shadcn/ui globals.css variables, a Tailwind v3 config, or plain CSS
+  custom properties. Your chosen format is remembered.
+- DESIGN CARD: the palette, fonts and radii as a shareable image.
+
+### Notes
+
+- Measured against 22 well-known sites (Stripe, Linear, Vercel, GitHub,
+  Airbnb, Duolingo, Netflix and others). Mode, background and text colour were
+  right on all 22; the brand colour on 21. These are polished sites; messier
+  pages will do worse, and the result is a starting point to check, not a spec.
+- Like everything in Archify, it runs entirely in your browser. Nothing is sent
+  anywhere.
+
 ## 0.2.2 — 2026-12-12
 
 ### Changed
