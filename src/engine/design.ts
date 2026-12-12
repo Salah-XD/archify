@@ -31,6 +31,10 @@ const MAX_COLORS = 12;
 const FG_SHARE = 0.15;
 /** Taller clickable boxes are cards/tiles, not buttons: their paint is not a CTA colour. */
 const BUTTON_MAX_H = 96;
+/** Glyph-area size factor cap: (48px / 16px)^2. */
+const VIS_MAX = 9;
+/** An on-screen ink needs at least this share of the best ink's contrast with the background. */
+const ON_SCREEN_CONTRAST = 0.5;
 /**
  * A CTA: a button-sized clickable box near what the user is looking at.
  * Buttons screens further down are often demo UI (tailwindcss.com's pink
@@ -163,7 +167,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   const textE: Entry[] = [], borderE: Entry[] = [];
   for (const p of parsed) {
     const s = p.s;
-    if (p.fg) textE.push({ rgba: p.fg, comp: over(p.fg, bgComp), w: s.textLen, interactive: s.interactive, link: p.link && s.nearViewport !== false, near: s.nearViewport, vis: s.textLen * (s.fontSize / 16) ** 2 });
+    if (p.fg) textE.push({ rgba: p.fg, comp: over(p.fg, bgComp), w: s.textLen, interactive: s.interactive, link: p.link && s.nearViewport !== false, near: s.nearViewport, vis: s.nearViewport === false ? 0 : s.textLen * Math.min((s.fontSize / 16) ** 2, VIS_MAX) });
     if (p.bd) borderE.push({ rgba: p.bd, comp: over(p.bd, bgComp), w: 2 * (s.width + s.height), interactive: s.interactive, link: p.link });
   }
   const texts = cluster(textE, 'text');
@@ -181,10 +185,19 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   // headline vs 14x the characters of #777 labels). An ink only found screens
   // further down doesn't outrank one the visitor sees for being darker
   // (slack.com: #000 below the fold vs #181818 copy).
+  // Glyph area counts only on screen and is capped at a 48px size, so an
+  // oversized footer wordmark can't price real headline ink out. (Every ink
+  // sets that bar, brand colours too: with only neutrals setting it, a page
+  // whose body ink is chromatic, like stripe.com's navy, would let 18
+  // characters of white button text qualify.)
+  // An on-screen ink must also read against the page: white hero text on a
+  // light page is on screen, but it is not the page's foreground.
   const textTop = heaviest(texts);
   const visTop = texts.reduce((m, c) => Math.max(m, c.vw), 0);
   const substantial = texts.filter(c => textTop && (c.w >= FG_SHARE * textTop.w || c.vw >= FG_SHARE * visTop) && !isChromatic(c.comp));
-  const onScreen = substantial.filter(c => c.nw > 0);
+  const contrast = (c: Cluster) => Math.abs(lightness(c.comp) - bgL);
+  const maxContrast = substantial.reduce((m, c) => Math.max(m, contrast(c)), 0);
+  const onScreen = substantial.filter(c => c.nw > 0 && contrast(c) >= ON_SCREEN_CONTRAST * maxContrast);
   const inks = onScreen.length ? onScreen : substantial;
   const fgC = inks.reduce<Cluster | undefined>(
     (m, c) => (!m || Math.abs(lightness(c.comp) - bgL) > Math.abs(lightness(m.comp) - bgL) ? c : m), undefined,

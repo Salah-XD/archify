@@ -221,6 +221,35 @@ describe('inferColors', () => {
     expect(by(colors, 'muted-foreground').value).toBe('#777777');
   });
 
+  // A light page with a dark hero: the only ink on screen is the hero's white
+  // text. Being on screen doesn't make an ink that vanishes against the page
+  // the foreground; the dark body copy further down still is.
+  it('white hero text on a light page is not the foreground', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 5e6 }),
+      sample({ tag: 'h1', color: '#ffffff', fontSize: 48, textLen: 60 }),
+      sample({ tag: 'p', color: '#ffffff', textLen: 300 }),
+      sample({ tag: 'p', color: '#222222', textLen: 2000, nearViewport: false }),
+    ]));
+    expect(by(colors, 'foreground').value).toBe('#222222');
+  });
+
+  // The duolingo.com headline case, plus an oversized wordmark: off screen in
+  // the footer, or on screen in brand colour at 300px. Neither may raise the
+  // glyph-area bar past the real headline ink.
+  it('an oversized wordmark does not price the headline ink out', () => {
+    const base = [
+      sample({ backgroundColor: '#ffffff', area: 3126080 }),
+      sample({ tag: 'span', color: 'rgb(119, 119, 119)', fontSize: 15, textLen: 327 }),
+      sample({ tag: 'span', color: 'rgb(119, 119, 119)', fontSize: 17, textLen: 155 }),
+      sample({ tag: 'h1', color: 'rgb(75, 75, 75)', fontSize: 32, textLen: 53 }),
+    ];
+    const footer = inferColors(result([...base, sample({ tag: 'span', color: '#111111', fontSize: 300, textLen: 8, nearViewport: false })]));
+    expect(by(footer.colors, 'foreground').value).toBe('#4b4b4b');
+    const hero = inferColors(result([...base, sample({ tag: 'span', color: '#58cc02', fontSize: 300, textLen: 8 })]));
+    expect(by(hero.colors, 'foreground').value).toBe('#4b4b4b');
+  });
+
   it('a stray high-contrast label does not displace the body ink', () => {
     const { colors } = inferColors(result([
       sample({ backgroundColor: '#ffffff', area: 1e6 }),
