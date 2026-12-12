@@ -31,7 +31,6 @@ interface Truth {
 
 /** `host:role` → why it still misses. Keep one line each. */
 const KNOWN_MISSES: Record<string, string> = {
-  'duolingo.com:foreground': 'headline ink #4b4b4b is 97 chars, under FG_SHARE of the #777 label/footer text (1105)',
   'linear.app:primary': 'brand-var match takes --color-link-primary #828fff from 12 off-screen chars over the neutral CTA',
 };
 

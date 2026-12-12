@@ -204,6 +204,23 @@ describe('inferColors', () => {
     expect(by(colors, 'foreground').value).toBe('#181818');
   });
 
+  // duolingo.com (captured 2026-12-12): the only dark ink on screen is the
+  // 32px headline #4b4b4b (77 chars); #777 labels and footer copy at 15–17px
+  // have 14x the characters. By glyph area the headline is a fifth of the
+  // grey, so it counts as a substantial ink.
+  it('a large headline ink qualifies as foreground by the area it inks (duolingo.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 3126080 }),
+      sample({ tag: 'p', color: 'rgb(119, 119, 119)', fontSize: 17, textLen: 623, nearViewport: false }),
+      sample({ tag: 'span', color: 'rgb(119, 119, 119)', fontSize: 15, textLen: 327 }),
+      sample({ tag: 'span', color: 'rgb(119, 119, 119)', fontSize: 17, textLen: 155 }),
+      sample({ tag: 'h1', color: 'rgb(75, 75, 75)', fontSize: 32, textLen: 53 }),
+      sample({ tag: 'span', color: 'rgb(75, 75, 75)', fontSize: 14, textLen: 24, nearViewport: false }),
+    ]));
+    expect(by(colors, 'foreground').value).toBe('#4b4b4b');
+    expect(by(colors, 'muted-foreground').value).toBe('#777777');
+  });
+
   it('a stray high-contrast label does not displace the body ink', () => {
     const { colors } = inferColors(result([
       sample({ backgroundColor: '#ffffff', area: 1e6 }),
