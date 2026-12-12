@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { inferColors } from '../src/engine/design';
+import { parseCssColor, oklabDistance } from '../src/engine/color';
 import type { StyleSample, StyleSampleResult } from '../src/engine/types';
 
 function sample(o: Partial<StyleSample> = {}): StyleSample {
@@ -237,15 +238,16 @@ describe('inferColors', () => {
     expect(by(colors, 'primary').value).toBe('#5e6ad2');
   });
 
-  // Near-black neutrals are ~0.03–0.04 apart in OKLab yet read as the same
-  // swatch (Task 7's fixture: #0a0a0a + #111111; linear.app: #08090a, #0f1011,
-  // #101112 surfaces). Light-side steps that size are real tokens (muted
-  // #f4f4f5 on white), and chromatic darks stay distinct.
-  it('merges near-black neutrals but keeps distinct darks and light muted surfaces', () => {
+  // Near-black neutrals ~0.03–0.04 apart in OKLab read as the same swatch, but
+  // only fold when the lighter one is noise by weight. Task 7's fixture: #111
+  // is a 3-char "NEW" badge against #0a0a0a headings. Light-side steps that
+  // size are real tokens (muted #f4f4f5 on white), and chromatic darks stay.
+  it('folds a near-black text noise colour but keeps distinct darks and light muted surfaces', () => {
     const { colors } = inferColors(result([
       sample({ backgroundColor: '#ffffff', area: 1e6 }),
-      sample({ color: '#0a0a0a', textLen: 3000 }),
-      sample({ color: '#111111', textLen: 1000 }),
+      sample({ color: '#4b5563', textLen: 400 }),
+      sample({ color: '#0a0a0a', textLen: 70 }),
+      sample({ color: '#111111', textLen: 3 }),
       sample({ backgroundColor: '#f4f4f5', area: 50000 }),
       sample({ backgroundColor: '#061b31', area: 40000 }),
       sample({ backgroundColor: '#0a2540', area: 30000 }),
@@ -258,6 +260,8 @@ describe('inferColors', () => {
     expect(hexes).toContain('#0a2540');
   });
 
+  // linear.app: #0f1011 and #101112 (d=0.005) are one swatch; together they
+  // carry ~22% of #08090a's area, under the noise cut, so they fold into it.
   it('merges a dark surface ramp on a dark page (linear.app)', () => {
     const { colors } = inferColors(result([
       sample({ backgroundColor: 'rgb(8, 9, 10)', area: 6281800, color: 'rgb(247, 248, 248)', textLen: 900 }),
@@ -271,6 +275,27 @@ describe('inferColors', () => {
     expect(hexes).not.toContain('#0f1011');
     expect(hexes).toContain('#1c1c1f');
   });
+
+  // Real dark-mode elevation steps are as close as near-black noise:
+  // VS Code #1e1e1e/#252526 0.030, Material #202124/#292a2d 0.037, Notion
+  // #191919/#202020 0.030, YouTube #181818/#1f1f1f 0.030. When the step
+  // carries real surface area (sidebars, cards, panels) it is the muted token,
+  // and its own variable must not be attached to the background or vice versa.
+  for (const [name, bg, surface] of [
+    ['VS Code', '#1e1e1e', '#252526'], ['Material dark', '#202124', '#292a2d'],
+    ['Notion', '#191919', '#202020'], ['YouTube', '#181818', '#1f1f1f'],
+  ] as const) {
+    it(`keeps a dark surface step that carries real area as muted (${name})`, () => {
+      const { colors } = inferColors(result([
+        sample({ backgroundColor: bg, area: 600000, color: '#d4d4d4', textLen: 3000 }),
+        sample({ backgroundColor: surface, area: 240000 }),
+      ], { '--editor-background': bg, '--sidebar-background': surface }));
+      expect(by(colors, 'background').value).toBe(bg);
+      expect(by(colors, 'background').siteVar).toBe('--editor-background');
+      expect(by(colors, 'muted')?.value).toBe(surface);
+      expect(by(colors, 'muted')?.siteVar).toBe('--sidebar-background');
+    });
+  }
 
   it('names a token after the closest site variable, not the first one in range', () => {
     const { colors } = inferColors(result([
@@ -375,5 +400,68 @@ describe('inferColors', () => {
     expect(by(colors, 'foreground').siteVar).toBe('--foreground');
     expect(by(colors, 'primary').siteVar).toBe('--primary');
     expect(by(colors, 'background').siteVar).toBe('--color-background');
+  });
+
+  // Primary ladder, link tier. vercel.com with its blue text as a real <a>:
+  // three characters of link must not outrank the black hero CTAs.
+  it('a few characters of chromatic link text do not beat the neutral CTA (vercel.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: 'rgb(250, 250, 250)', area: 2642239 }),
+      sample({ color: 'rgb(23, 23, 23)', textLen: 1048 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(23, 23, 23)', color: '#ffffff', width: 124, height: 40, area: 4949 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(23, 23, 23)', color: '#ffffff', width: 75, height: 32, area: 2404 }),
+      sample({ tag: 'a', interactive: true, color: 'rgb(0, 104, 214)', textLen: 3, height: 24 }),
+    ]));
+    expect(by(colors, 'primary').value).toBe('#171717');
+  });
+
+  // tailwindcss.com: the primary came from a 4-char sky-800 link (#00598a)
+  // while the hero CTA is black; likewise a footer link screens down.
+  it('a tiny or far-away chromatic link does not beat black hero buttons (tailwindcss.com)', () => {
+    const base = [
+      sample({ backgroundColor: '#ffffff', area: 5060868 }),
+      sample({ color: 'rgb(3, 7, 18)', textLen: 1011 }),
+      sample({ color: 'rgb(74, 85, 101)', textLen: 2185 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(0, 0, 0)', color: '#ffffff', width: 108, height: 40, area: 4320, textLen: 11 }),
+    ];
+    expect(by(inferColors(result([...base,
+      sample({ tag: 'a', interactive: true, color: 'rgb(0, 89, 138)', textLen: 4, height: 24 }),
+    ])).colors, 'primary').value).toBe('#000000');
+    expect(by(inferColors(result([...base,
+      sample({ tag: 'a', interactive: true, color: 'rgb(37, 99, 235)', textLen: 400, height: 20, nearViewport: false }),
+    ])).colors, 'primary').value).toBe('#000000');
+  });
+
+  it('heavy link colour is the primary on a site with no buttons', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 1e6 }),
+      sample({ color: '#222222', textLen: 5000 }),
+      ...Array.from({ length: 30 }, () => sample({ tag: 'a', interactive: true, color: 'rgb(26, 13, 171)', textLen: 20, height: 20 })),
+    ]));
+    expect(by(colors, 'primary').value).toBe('#1a0dab');
+  });
+
+  // stripe.com (captured 2026-12-12): foreground #061b31 and a dark navy
+  // section #0d1738 are 0.022 apart (chroma 0.066, just over 0.06): the card
+  // showed two near-identical navies as foreground and accent.
+  it('accent is not a near-duplicate of the foreground (stripe.com)', () => {
+    const { colors } = inferColors(result([
+      sample({ backgroundColor: '#ffffff', area: 7680647 }),
+      sample({ backgroundColor: 'rgb(229, 237, 245)', area: 3346120 }),
+      sample({ backgroundColor: 'rgb(13, 23, 56)', area: 2703271 }),
+      sample({ backgroundColor: 'rgb(24, 38, 89)', area: 1150000 }),
+      sample({ tag: 'a', interactive: true, backgroundColor: 'rgb(83, 58, 253)', color: '#ffffff', width: 190, height: 48, area: 66825, textLen: 19 }),
+      sample({ color: 'rgb(80, 97, 122)', textLen: 3246 }),
+      sample({ color: 'rgb(6, 27, 49)', textLen: 2795 }),
+      sample({ color: 'rgb(100, 116, 141)', textLen: 2749 }),
+    ]));
+    const fg = parseCssColor(by(colors, 'foreground').value)!;
+    expect(by(colors, 'foreground').value).toBe('#061b31');
+    for (const role of ['accent', 'secondary']) {
+      const c = by(colors, role);
+      if (c) expect(oklabDistance(parseCssColor(c.value)!, fg), role).toBeGreaterThan(0.04);
+    }
+    const near = colors.filter(c => c.role !== 'foreground' && oklabDistance(parseCssColor(c.value)!, fg) <= 0.04);
+    expect(near.map(c => `${c.role} ${c.value}`)).toEqual([]);
   });
 });

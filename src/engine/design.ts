@@ -5,17 +5,24 @@ import {
 
 const MERGE = 0.02;
 /**
- * Near-black neutrals ~0.03–0.04 apart in OKLab read as the same swatch
- * (#0a0a0a / #111111); light-side steps that size are real tokens (muted
- * #f4f4f5 on white), so only dark neutrals get the wider merge.
+ * Near-black neutrals 0.03–0.04 apart in OKLab read as one swatch, but real
+ * dark-mode elevation steps are just as close (VS Code #1e1e1e/#252526 0.030,
+ * Material #202124/#292a2d 0.037). So distance alone can't decide: a dark
+ * neutral neighbour folds into a heavier one only when it is noise by weight
+ * (under NOISE_SHARE of it: a 3-char badge ink, linear.app's thin surface
+ * ramp at ~22%). A sidebar or card surface carrying real area stays a token.
+ * Matching (near(), site variables) always uses the plain MERGE distance.
  */
 const MERGE_DARK = 0.04;
+const NOISE_SHARE = 0.25;
 const NEUTRAL = 0.02;
 const DARK_L = 0.3;
-function mergeLimit(x: RGBA, y: RGBA): number {
-  const dark = Math.max(lightness(x), lightness(y)) < DARK_L && chroma(x) < NEUTRAL && chroma(y) < NEUTRAL;
-  return dark ? MERGE_DARK : MERGE;
-}
+const darkNeutralPair = (x: RGBA, y: RGBA) =>
+  Math.max(lightness(x), lightness(y)) < DARK_L && chroma(x) < NEUTRAL && chroma(y) < NEUTRAL;
+/** Accent/secondary/color-n must stand apart from the foreground and background by this much. */
+const DISTINCT = 0.04;
+/** Chromatic link text must carry this share of all text (near the viewport) to define the primary. */
+const LINK_SHARE = 0.02;
 const CHROMATIC = 0.06;
 const MAX_COLORS = 12;
 /** A text colour needs this share of the heaviest text colour's weight to be the foreground. */
@@ -53,7 +60,7 @@ function cluster(entries: Entry[], channel: Channel): Cluster[] {
   // single largest element that seeded it.
   const members = new Map<Cluster, Map<string, { rgba: RGBA; comp: RGBA; w: number }>>();
   for (const e of sorted) {
-    let cl = out.find(c => oklabDistance(c.comp, e.comp) <= mergeLimit(c.comp, e.comp));
+    let cl = out.find(c => oklabDistance(c.comp, e.comp) <= MERGE);
     if (!cl) {
       cl = { rgba: e.rgba, comp: e.comp, w: 0, iw: 0, lw: 0, hasInteractive: false, hasLink: false, channel, usage: 0 };
       out.push(cl);
@@ -67,6 +74,22 @@ function cluster(entries: Entry[], channel: Channel): Cluster[] {
     const m = ms.get(key) ?? { rgba: e.rgba, comp: e.comp, w: 0 };
     m.w += e.w;
     ms.set(key, m);
+  }
+  // Fold dark-neutral noise into a much heavier dark neighbour (lightest first).
+  for (const c of [...out].sort((a, b) => a.w - b.w)) {
+    const host = out
+      .filter(h => h !== c && h.w > 0 && c.w < NOISE_SHARE * h.w
+        && darkNeutralPair(h.comp, c.comp) && oklabDistance(h.comp, c.comp) <= MERGE_DARK)
+      .reduce<Cluster | undefined>((m, h) => (!m || h.w > m.w ? h : m), undefined);
+    if (!host) continue;
+    host.w += c.w; host.iw += c.iw; host.lw += c.lw;
+    host.hasInteractive ||= c.hasInteractive; host.hasLink ||= c.hasLink;
+    const hm = members.get(host)!;
+    for (const [k, m] of members.get(c)!) {
+      const t = hm.get(k);
+      if (t) t.w += m.w; else hm.set(k, { ...m });
+    }
+    out.splice(out.indexOf(c), 1);
   }
   for (const cl of out) {
     cl.usage = total > 0 ? cl.w / total : 0;
@@ -100,7 +123,7 @@ function parseVar(name: string, v: string): RGBA | null {
   return c && c.a > 0 ? c : null;
 }
 
-const near = (a: RGBA, b: RGBA) => oklabDistance(a, b) <= mergeLimit(a, b);
+const near = (a: RGBA, b: RGBA) => oklabDistance(a, b) <= MERGE;
 const isChromatic = (c: RGBA) => chroma(c) >= CHROMATIC;
 
 export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode: 'light' | 'dark'; fromSiteVars: number } {
@@ -129,10 +152,11 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   const textE: Entry[] = [], borderE: Entry[] = [];
   for (const p of parsed) {
     const s = p.s;
-    if (p.fg) textE.push({ rgba: p.fg, comp: over(p.fg, bgComp), w: s.textLen, interactive: s.interactive, link: p.link });
+    if (p.fg) textE.push({ rgba: p.fg, comp: over(p.fg, bgComp), w: s.textLen, interactive: s.interactive, link: p.link && s.nearViewport !== false });
     if (p.bd) borderE.push({ rgba: p.bd, comp: over(p.bd, bgComp), w: 2 * (s.width + s.height), interactive: s.interactive, link: p.link });
   }
   const texts = cluster(textE, 'text');
+  const textTotal = texts.reduce((n, c) => n + c.w, 0);
   const borders = cluster(borderE, 'border');
   const bgL = lightness(bgComp);
   const mode: 'light' | 'dark' = bgL < 0.5 ? 'dark' : 'light';
@@ -167,7 +191,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
     .filter(c => c.hasInteractive && !isChromatic(c.comp) && !near(c.comp, bgComp))
     .reduce<Cluster | undefined>((m, c) => (!m || Math.abs(lightness(c.comp) - bgL) > Math.abs(lightness(m.comp) - bgL) ? c : m), undefined);
   primaryC = best(bgs.filter(c => c.hasInteractive && isChromatic(c.comp)), c => c.iw)
-    ?? best(texts.filter(c => c.hasLink && isChromatic(c.comp)), c => c.lw)
+    ?? best(texts.filter(c => c.hasLink && isChromatic(c.comp) && c.lw >= LINK_SHARE * textTotal), c => c.lw)
     ?? best(all.filter(c => isChromatic(c.comp) && brandVars.some(v => near(v, c.comp))), c => c.usage)
     ?? neutralButton
     ?? best(all.filter(c => isChromatic(c.comp)), c => c.usage);
@@ -221,8 +245,11 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
 
   // accent, secondary, color-n
   const ranked = byUsage(all);
+  // Extra colours must read as different swatches from the page's ink and canvas.
+  const distinct = (c: Cluster) =>
+    oklabDistance(c.comp, foreground.rgba) > DISTINCT && oklabDistance(c.comp, bgComp) > DISTINCT;
   const nextChromatic = () =>
-    ranked.find(c => isChromatic(c.comp) && !taken().some(t => near(t, c.comp)));
+    ranked.find(c => isChromatic(c.comp) && distinct(c) && !taken().some(t => near(t, c.comp)));
   for (const role of ['accent', 'secondary']) {
     const c = nextChromatic();
     if (c) add(role, { rgba: c.comp, usage: c.usage });
@@ -230,7 +257,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
   let n = 1;
   for (const c of ranked) {
     if (roles.length >= MAX_COLORS) break;
-    if (taken().some(t => near(t, c.comp))) continue;
+    if (taken().some(t => near(t, c.comp)) || !distinct(c)) continue;
     add(`color-${n++}`, { rgba: c.comp, usage: c.usage });
   }
 
@@ -243,7 +270,7 @@ export function inferColors(r: StyleSampleResult): { colors: ColorToken[]; mode:
     const tok: ColorToken = { role: x.role, value: toHex(x.rgba), oklch: toOklchString(x.rgba), usage: x.usage };
     const hit = vars
       .map(v => ({ ...v, d: oklabDistance(v.c, x.rgba) }))
-      .filter(v => v.d <= mergeLimit(v.c, x.rgba))
+      .filter(v => v.d <= MERGE)
       // nearest wins; on an exact tie, the variable named after the role (--primary, --color-primary)
       .map(v => ({ ...v, d: v.d + (new RegExp(`^--(color-)?${x.role}$`).test(v.name) ? 0 : 1e-9) }))
       .reduce<{ name: string; d: number } | undefined>((m, v) => (!m || v.d < m.d ? v : m), undefined);
